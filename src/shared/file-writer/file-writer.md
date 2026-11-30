@@ -22,6 +22,11 @@
 > `checkExperimentName` is it with the experiment name's words, unchanged (sections 4 to 6). Written
 > in the hands-off workflow; it becomes Final once built and tested by Andy.
 
+> **Draft change (2026-11-30, four-digit stage numbers, item 35):** a Transfer From File file's
+> stage number has `STAGE_NUMBER_DIGITS` digits (`config/paths.js`), four, instead of two, so a run
+> can have up to 9,999 stages instead of 99 (sections 3 to 6). It becomes Final once built and the
+> files have run on the Biomek.
+
 ## 1. Purpose
 `file-writer.js` turns a **plan** (`docs/glossary.md`) into the files the general-purpose method
 runs (ADR 0007): a **setup worklist**, a **stage worklist**, and one **Transfer From File** file per
@@ -150,10 +155,14 @@ A header row with the 17 columns of ADR 0007, then one row per tip change or sub
   `LoadProbes` is empty.
 
 #### The Transfer From File files
-One per substage, named `Stage<n>_<letter>.csv`, e.g. `Stage03_A.csv`.
+One per substage, named `Stage<n>_<letter>.csv`, e.g. `Stage0003_A.csv`.
 - `<n>` is the stage's place in the stage order (the number the transfer designer page shows beside
-  it), not its stage ID, written with two digits: a stage with ID `"3"` that comes second writes
-  `Stage02_A.csv`.
+  it), not its stage ID, written with `STAGE_NUMBER_DIGITS` digits ("Configuration", section 4),
+  zeros in front: a stage with ID `"3"` that comes second writes `Stage0002_A.csv`. Every file has
+  the same number of digits, however many stages the run has, so the files sort in stage order.
+- So a stage with transfers can come at most at the highest place that fits in those digits: with
+  four digits, 9,999th (section 5). (Two digits, and so 99 stages, until 2026-11-30: Exp36 needed
+  more and had to be split into runs (Andy, 2026-11-30).)
 - The letters `A`, `B`, … are the stage's substages, in the order their first transfers come in the
   operation list.
 - Each file has a header row, `SourceLabware,SourceWell,DestLabware,DestWell,Volume`, then one row
@@ -199,7 +208,7 @@ Example:
 // plan.experimentName is "Exp36"
 const { folderName, files } = writeRunFiles(plan, new Date(2026, 9, 28, 1, 57, 32));
 folderName;                       // "2026-10-28_015732_Exp36"
-files.map((file) => file.name);   // ["Setup.csv", "Stages.csv", "Stage01_A.csv", "Stage02_A.csv", "Stage02_B.csv"]
+files.map((file) => file.name);   // ["Setup.csv", "Stages.csv", "Stage0001_A.csv", "Stage0002_A.csv", "Stage0002_B.csv"]
 files[1].text.split("\r\n")[1];   // '1,BC230,"1,2,3,4",,,,,,,,,,,,,,'  (the first tip-change row)
 ```
 (In a JavaScript `Date`, months count from 0, so `9` is October.)
@@ -211,6 +220,12 @@ This module's tests check it: it's text; it starts with a drive letter, a colon 
 (`C:\`); it ends with a backslash; and it holds none of the characters Windows refuses in a path
 (`/ * ? " < > |`, or a colon after the drive letter) and no comma, which would split a field
 (section 3, "How values are written").
+
+`config/paths.js` also exports `STAGE_NUMBER_DIGITS`, `4` (Andy, 2026-11-30): how many digits a
+Transfer From File file's stage number has (section 3). The highest place a stage with transfers can
+have is the largest number with that many digits, 10 to the power `STAGE_NUMBER_DIGITS`, minus 1.
+This module's tests check it: it's a whole number of at least 2 (two digits was the old rule, and
+fewer couldn't hold Exp36's runs).
 
 ## 5. Errors
 Each message says what's wrong and how to fix it. Values are shown with `describeValue`
@@ -228,7 +243,7 @@ in the files (section 3, "How values are written").
 | The plan isn't an object holding `startingContents`, `operationList`, `stageList`, `stageOrder`, `tipChanges` and `experimentName` | `The plan must be an object like the transfer designer makes, but got null.` |
 | The plan has no experiment name (`""`) | `Name the experiment first: the files' folder is named after it.` |
 | The plan has no transfers | `There's nothing to write: the plan has no transfers. Add transfers to a stage first.` |
-| A stage with transfers comes later than 99th in the stage order, so its file name has no room for its place (section 3) | `Stage 104, "Wash", is too far down the list: file names have room for 99 stages. Remove some stages before it.` |
+| A stage with transfers comes later than the highest place (section 3) in the stage order, so its file name has no room for its place | `Stage 10,004, "Wash", is too far down the list: file names have room for 9,999 stages. Remove some stages before it.` Both numbers are written with commas between thousands; the highest place follows `STAGE_NUMBER_DIGITS`. |
 | A well **starts over its capacity** (`contents-tracking`, an `"overfill"` with `operationIndex` `null`) (Andy, 2026-10-30) | `Plate1 B1 starts with 400 µL, over its 360 µL capacity. Fix the starting contents before writing the files.` |
 | A stage has a **contents problem** (`contents-tracking`): a transfer **draws into the dead volume** (Andy, 2026-10-30) | `Stage 3, "Seeding", draws into a dead volume: transfer #5 asks Res1 5 for 400 µL, but only 300 µL is above its 2000 µL dead volume. Fix it before writing the files.` |
 | … an **overdraw**: a transfer asks a well for more than it holds (Andy, 2026-10-28) | `Stage 3, "Seeding", has an overdraw: transfer #5 asks Plate1 A1 for 60 µL, but it holds 50 µL. Fix it before writing the files.` |
@@ -262,6 +277,9 @@ still pass when the deck changes (as `deck.test.js` does).
 **Configuration** (`config/paths.js`, ADR 0009)
 - `BASE_FOLDER` is text, starts with a drive letter, a colon and a backslash, ends with a
   backslash, and holds none of `/ * ? " < > |`, no colon after the drive letter, and no comma.
+- `STAGE_NUMBER_DIGITS` is a whole number, at least 2. (This is the one test that names its
+  value's limits; the others work out the digits and the highest place from it, CLAUDE.md,
+  "Testing".)
 
 **The experiment name and the folder name**
 - `checkExperimentName` accepts `"Exp36"`, `"Exp36_repeat"`, `"A-1"`, `"x"` and a name of 40
@@ -320,11 +338,18 @@ still pass when the deck changes (as `deck.test.js` does).
   whose stages have no transfers gets no tip-change row.
 
 **Places and stage IDs**
-- With a stage order of `["1", "3", "2"]`, stage `"3"` writes `Stage02_A.csv` and stage `"2"`
-  writes `Stage03_A.csv`.
+In these, `0002` stands for the place written with `STAGE_NUMBER_DIGITS` digits; the tests work
+the text out from it.
+- With a stage order of `["1", "3", "2"]`, stage `"3"` writes `Stage0002_A.csv` and stage `"2"`
+  writes `Stage0003_A.csv`.
 - A stage without transfers still counts for the places after it: with three stages and the
-  second empty, the third writes `Stage03_A.csv`.
-- A stage at place 99 is written as `Stage99_A.csv`.
+  second empty, the third writes `Stage0003_A.csv`.
+- Every name has the same number of digits: a one-stage run writes `Stage0001_A.csv`.
+- A stage past place 99, e.g. place 100, is written as `Stage0100_A.csv`, and `Stages.csv`'s path
+  for it ends `\Stage0100_A.csv`. (Before 2026-11-30 this was refused.)
+- A stage at the highest place is written with its number in full, e.g. `Stage9999_A.csv`; one
+  place further is refused (section 5). Plans this long are made cheaply: empty stages before one
+  stage with a transfer still count for its place.
 
 **Substages and Transfer From File files**
 - A stage whose transfers go from a reservoir to a plate, then a plate to a deep-well plate, then a
@@ -373,8 +398,8 @@ mistake no part-by-part test thought of still shows (Andy, 2026-10-28). There ar
 
 - **A coverage plan:** a small plan built to use every feature at least once: several tip groups,
   one of them with no transfers; a stage without transfers; a stage that splits into substages;
-  reservoirs as sources and as destinations; a stage past 9th in the stage order (two-digit file
-  names); and volumes that need rounding.
+  reservoirs as sources and as destinations; a stage past 9th in the stage order (a stage number
+  with two digits after its zeros); and volumes that need rounding.
 - **Exp37,** made in the transfer designer and run through the tool. Exp37 mixes (`exp37.md`), so
   this one is made only once plans can hold mixing (roadmap, "Later"): without its mixing it
   wouldn't be Exp37.

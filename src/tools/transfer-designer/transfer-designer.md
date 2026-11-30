@@ -3605,6 +3605,12 @@ four sources are needed.
     Date(2026, 10, 5, 9, 30, 0))`, gives exactly the files in `biomek-files-before/`: the same
     names, in the same order (`Setup.csv`, `Stages.csv`, `Stage01_A.csv` to `Stage06_A.csv`), and
     each file's text equal character for character (line endings included) to the fixture file's.
+    **One deliberate difference** (2026-11-30, item 35): the fixture was captured when stage
+    numbers in file names had two digits; they now have `STAGE_NUMBER_DIGITS`
+    (`file-writer.md`, section 3). So before comparing, the test rewrites each `Stage<nn>_` in the
+    fixture's file names and in its files' text with the number written in `STAGE_NUMBER_DIGITS`
+    digits (`Stage01_` → `Stage0001_` with four), and nothing else. The fixture's files stay as
+    they are.
   - The same after Update with nothing changed: the opened plan's randomization `r1` isn't out of
     date, and after `runRandomization(plan, "r1")` the files are again exactly the fixture's.
   - **With two adjacent sources sharing:** the opened plan, `setRandomization` with Deep1 A2's
