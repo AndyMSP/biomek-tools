@@ -362,6 +362,13 @@ simulated wasn't recorded.** "Worked" means it validated and ran as the files sa
   what's left: disable steps that already ran ("Biomek Software ignores any disabled steps",
   B56358AF, 12-17), and start a Worklist from a later row with "Loop from line" (27-9). Instrument
   Setup then has to match what is actually left in the wells.
+- **After stopping a run mid-aspirate, Home All Axes before the next run** (observed on the
+  instrument, Andy, open house art runs, November 2026; recorded 2026-11-30). Otherwise the
+  syringes' positions are off, and a later run can fail with a syringe error that looks like an
+  overrun but isn't one, e.g. *"Move of Pod1 syringe #7 to 1311.750 µL violates the syringe maximum
+  of 1000.000 µL"*. Homing all axes cleared it; nothing quicker has been found yet ("Not yet
+  known", below). Home All Axes is on the Method tab, in the Execution group, and homes every axis
+  of every pod *(B54473AD, 10-21)*; on a Span-8 the D-axis is each probe's pump *(B54473AD, 1-4)*.
 - **Logs** are all on by default, in `C:\Users\Public\Public Documents\Biomek5\Logs`, as text files.
   Every log's header gives the method and its start time, each line starts with a date and time,
   and the last line gives the time the method ended. *(B56358AF, 16-7 to 16-9.)*
@@ -482,6 +489,8 @@ Questions to answer before relying on the answer:
   destination well, for example because of their dispense height. The tools assume they do. A tip
   that touches the liquid can carry it to later wells (roadmap, item 27, "Possible contamination";
   ADR 0021). NonContact's doesn't (verified 2026-11-08, above).
+- A **quicker way than Home All Axes** to reset the syringes after a run is stopped mid-aspirate
+  ("Interruptions and logs", above), for example homing only the D-axes.
 - Whether the logs are written line by line as the run goes, so that after an Abort or a power loss
   the Span8Transfer log lists every transfer that was done. To test: abort a run part-way and
   compare the log with what happened. Also try a light-curtain break mid-run, and restarting a
