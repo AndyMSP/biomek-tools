@@ -25,14 +25,23 @@ This runs every `*.test.js` file using Node's built-in test runner.
 ```
 npm run test:browser
 ```
-This runs the tutorials' browser walk-throughs (`tests/browser/tutorial.walk.js`;
-`src/tools/tutorial/tutorial-page.md`, section 9): with Playwright, it opens the built tutorial file
-in Chrome and does every step of every tutorial as a user would, at two window sizes, checking that
-the ring is on the right thing, that each step is seen to be done, and that the page throws no
-error. It builds first if `dist/` has no tutorial file. It uses Google Chrome if it's installed;
-otherwise run `npx playwright install chromium` once, to get Playwright's own browser. Add a
-tutorial's number to walk only that one (`npm run test:browser -- 3`), and `--shots` to save a
-screenshot after each step in `dist/walk-shots/`.
+This runs every browser walk-through in `tests/browser/` (each `*.walk.js` file), one after another,
+in headless Chrome (a real browser with no window on screen). Together they take about 4 minutes, so
+they aren't part of `npm test` or the build; nothing runs them automatically. There are two:
+
+- **The tutorials** (`tests/browser/tutorial.walk.js`; `src/tools/tutorial/tutorial-page.md`,
+  section 9): it opens the built tutorial file and does every step of every tutorial as a user
+  would, at two window sizes, checking that the ring is on the right thing, that each step is seen
+  to be done, and that the page throws no error. Add a tutorial's number to walk only that one
+  (`npm run test:browser -- 3`), and `--shots` to save a screenshot after each step in
+  `dist/walk-shots/`.
+- **Deleting and the trash** (`tests/browser/delete.walk.js`;
+  `src/tools/transfer-designer/transfer-designer-page.md`, section 16): it opens the built Transfer
+  Designer, deletes, cuts and restores, and checks the page against the logic. To run only this one:
+  `node tests/browser/delete.walk.js`, and add `--only "<name>"` for only the checks with that name.
+
+Both use Playwright and build first if `dist/` has no built file. They use Google Chrome if it's
+installed; otherwise run `npx playwright install chromium` once, to get Playwright's own browser.
 
 ## Trying out the modules
 ```
