@@ -3,7 +3,7 @@
 Where the project is headed. This is a plan, not a specification: nothing here is built until it has
 a specification (`name.md`) and Andy has approved it. Decisions are recorded as ADRs in `docs/adr/`.
 
-Last updated: 2026-11-11
+Last updated: 2026-11-30
 
 ## Where things stand
 - The randomizer is released as **v0.1.0** (GitHub Releases; see `CHANGELOG.md`). Version numbers
@@ -582,6 +582,8 @@ Last updated: 2026-11-11
   column, reservoir troughs refused for a fresh tip until checked in simulation, empty wells
   allowed. Deleting a mixing box follows #153's container rules (deleted whole, into the trash,
   dragged back out): specified after `main` was merged into the branch, and built (#155).
+- **Decided: stage numbers in file names will have four digits** (Andy, 2026-11-30; item 35,
+  below). Not yet specified.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1423,6 +1425,14 @@ added on 2026-10-28 (Andy).
       already refuses them).
     It changes neither plan files nor the Biomek files' format; what a plan writes changes only
     through the volumes the user sets.
+35. **Four-digit stage numbers** (Andy, 2026-11-30): a Transfer From File file's name gives its
+    stage's place with four digits (`Stage0001_A.csv`) instead of two (`Stage01_A.csv`), so a run
+    can have up to 9,999 stages instead of 99. The 99-stage limit made Exp36 be split into runs.
+    Today the limit is `HIGHEST_PLACE` in `file-writer.js` (`file-writer.md`, section 3).
+    **Decided, not yet specified.** GP_v1 should need no change, as it takes each Transfer From
+    File file's full path from a worklist column (`biomek.md`, "Worklist-driven steps"). It
+    changes what goes into the Biomek files (the file names and the paths in `Stages.csv`), so a
+    simulation run with more than 99 stages comes before any real run.
 
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
