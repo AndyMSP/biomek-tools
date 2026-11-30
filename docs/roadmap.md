@@ -1871,5 +1871,17 @@ overfilling a well or drawing more than it holds.
   room lets two labware sit side by side (`transfer-designer-page.md`, section 3). Not urgent.
   *2026-10-30 (#105):* the minimum is now 348px, so a stage's 320px editing box fits inside the
   column; the rest of this question is still open.
+- **Bubbles on the tips after the blowout** (Andy, 2026-11-30, from the open house art runs). With
+  food dye, a bubble formed on each tip after every blowout and grew over the run, since the tips
+  were reused with only rinses between. In a separate Biomek project made for the art show (so
+  the real project's techniques and liquid types weren't changed), Andy removed the blowout, he
+  thinks, and it helped a lot; that setup was done quickly and wasn't recorded. To work out
+  carefully in the real project and in GP_v1, as a copy rather than an edit of the techniques and
+  liquid types in use, then test before a real run. Two options considered:
+  1. **Remove the blowout completely.** Risk to check: liquid left in the tip, so volumes come up
+     short, most for small volumes or dispenses above the liquid.
+  2. **Keep the blowout, but stop the syringe from stopping partway through it** (how isn't known
+     yet: the technique's and the pipetting template's settings, B56358AF chapters 7 and 8).
+  Whether it matters for the lab's own liquids, and not only food dye, is also open.
 - **Very large plates**: `WellGrid` allows at most 26 rows (A–Z). 1536-well plates (rows A–AF)
   would need a specification change.
