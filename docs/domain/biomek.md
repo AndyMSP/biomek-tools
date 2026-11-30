@@ -13,6 +13,8 @@ general-purpose method: 2026-10-27.
 
 ## Our instrument
 - Biomek i5 with a Span-8 pod and 1 mL syringes. *(Lab setup.)*
+- The general-purpose method ("Building the general-purpose method", below) is named **GP_v1** in
+  Biomek Software. *(Andy, 2026-11-30.)*
 
 ## Transfer From File step
 The step our tools write files for. It moves liquid well to well, reading each transfer from a file.
