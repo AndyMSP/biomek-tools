@@ -1845,6 +1845,22 @@ overfilling a well or drawing more than it holds.
   concentrations, and a "pipette this, then this" sheet would be one more output from the same list.
   Existing plate-map tools let you label wells, but don't calculate their contents from the planned
   steps.
+- **A rack of 15 mL tubes** (Andy, 2026-11-30): a rack holding 25 15 mL conical tubes in
+  staggered rows (each row offset from the one before), usable for anything: sources,
+  destinations, stocks. "Working" means the whole way through: a labware type in Biomek Software,
+  the rack on the deck in GP_v1, and the rack in the transfer designer, so its tubes are picked and
+  tracked like wells and written into the Biomek files. Andy's rack is a white foam block with
+  25 holes (photo, 2026-11-30). Open questions, none checked yet:
+  - **The deck:** whether the rack sits securely in a deck position. A foam block isn't an SBS
+    plate footprint; a rack made for the deck, or an adapter, may be needed.
+  - **Biomek Software:** how a staggered rack is defined in the Labware Type Editor, how its tubes
+    are named, and whether the Span-8 reaches the bottom of a 15 mL tube with the lab's tips
+    (B56358AF, chapter 6).
+  - **The tools:** `WellGrid` holds only straight rows and columns, so a staggered layout needs a
+    specification change, as do the deck description (`config/deck.js`) and a labware type with a
+    15 mL tube's capacity and dead volume (`config/labware-types.js`).
+  - **Probes:** whether several probes can use tubes in one pass, given the tubes' spacing.
+
 ## Open decisions
 - **Mixing** (v0.2.0, item 10; noted 2026-10-22): the tools will need to mix wells. Andy's Biomek Software has no
   separate Mix step for the Span-8, so it has to be done another way. Options to look at: a transfer
