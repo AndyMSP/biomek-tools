@@ -1880,8 +1880,10 @@ overfilling a well or drawing more than it holds.
   liquid types in use, then test before a real run. Two options considered:
   1. **Remove the blowout completely.** Risk to check: liquid left in the tip, so volumes come up
      short, most for small volumes or dispenses above the liquid.
-  2. **Keep the blowout, but stop the syringe from stopping partway through it** (how isn't known
-     yet: the technique's and the pipetting template's settings, B56358AF chapters 7 and 8).
+  2. **Keep the blowout, but remove the pause between the dispense and the blowout**, so the
+     syringe doesn't stop between them. Tried during the art runs without success; how to do it
+     isn't known yet (the technique's and the pipetting template's settings, B56358AF chapters 7
+     and 8).
   Whether it matters for the lab's own liquids, and not only food dye, is also open.
 - **Very large plates**: `WellGrid` allows at most 26 rows (A–Z). 1536-well plates (rows A–AF)
   would need a specification change.
