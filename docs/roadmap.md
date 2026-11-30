@@ -1495,7 +1495,10 @@ final Biomek runs, so they test the files as they will be:
     then build. It changes plan files (version 14) but not the Biomek files' format; what a plan
     writes changes only through the mix steps and tip changes a user asks for, and the fresh-tip
     way needs a simulation run first (`biomek.md`).
-26. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+26. Four-digit stage numbers (item 35), added on 2026-11-30: specifications, then build. It
+    changes what goes into the Biomek files (file names and the paths to them), so it comes before
+    the final runs.
+27. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a
