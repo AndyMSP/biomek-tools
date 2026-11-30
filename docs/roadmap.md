@@ -3,7 +3,7 @@
 Where the project is headed. This is a plan, not a specification: nothing here is built until it has
 a specification (`name.md`) and Andy has approved it. Decisions are recorded as ADRs in `docs/adr/`.
 
-Last updated: 2026-11-11
+Last updated: 2026-11-30
 
 ## Where things stand
 - The randomizer is released as **v0.1.0** (GitHub Releases; see `CHANGELOG.md`). Version numbers
@@ -582,6 +582,8 @@ Last updated: 2026-11-11
   column, reservoir troughs refused for a fresh tip until checked in simulation, empty wells
   allowed. Deleting a mixing box follows #153's container rules (deleted whole, into the trash,
   dragged back out): specified after `main` was merged into the branch, and built (#155).
+- **Decided: stage numbers in file names will have four digits** (Andy, 2026-11-30; item 35,
+  below). Not yet specified.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1423,6 +1425,14 @@ added on 2026-10-28 (Andy).
       already refuses them).
     It changes neither plan files nor the Biomek files' format; what a plan writes changes only
     through the volumes the user sets.
+35. **Four-digit stage numbers** (Andy, 2026-11-30): a Transfer From File file's name gives its
+    stage's place with four digits (`Stage0001_A.csv`) instead of two (`Stage01_A.csv`), so a run
+    can have up to 9,999 stages instead of 99. The 99-stage limit made Exp36 be split into runs.
+    Today the limit is `HIGHEST_PLACE` in `file-writer.js` (`file-writer.md`, section 3).
+    **Decided, not yet specified.** GP_v1 should need no change, as it takes each Transfer From
+    File file's full path from a worklist column (`biomek.md`, "Worklist-driven steps"). It
+    changes what goes into the Biomek files (the file names and the paths in `Stages.csv`), so a
+    simulation run with more than 99 stages comes before any real run.
 
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
@@ -1485,7 +1495,10 @@ final Biomek runs, so they test the files as they will be:
     then build. It changes plan files (version 14) but not the Biomek files' format; what a plan
     writes changes only through the mix steps and tip changes a user asks for, and the fresh-tip
     way needs a simulation run first (`biomek.md`).
-26. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+26. Four-digit stage numbers (item 35), added on 2026-11-30: specifications, then build. It
+    changes what goes into the Biomek files (file names and the paths to them), so it comes before
+    the final runs.
+27. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a
@@ -1832,6 +1845,22 @@ overfilling a well or drawing more than it holds.
   concentrations, and a "pipette this, then this" sheet would be one more output from the same list.
   Existing plate-map tools let you label wells, but don't calculate their contents from the planned
   steps.
+- **A rack of 15 mL tubes** (Andy, 2026-11-30): a rack holding 25 15 mL conical tubes in
+  staggered rows (each row offset from the one before), usable for anything: sources,
+  destinations, stocks. "Working" means the whole way through: a labware type in Biomek Software,
+  the rack on the deck in GP_v1, and the rack in the transfer designer, so its tubes are picked and
+  tracked like wells and written into the Biomek files. Andy's rack is a white foam block with
+  25 holes (photo, 2026-11-30). Open questions, none checked yet:
+  - **The deck:** whether the rack sits securely in a deck position. A foam block isn't an SBS
+    plate footprint; a rack made for the deck, or an adapter, may be needed.
+  - **Biomek Software:** how a staggered rack is defined in the Labware Type Editor, how its tubes
+    are named, and whether the Span-8 reaches the bottom of a 15 mL tube with the lab's tips
+    (B56358AF, chapter 6).
+  - **The tools:** `WellGrid` holds only straight rows and columns, so a staggered layout needs a
+    specification change, as do the deck description (`config/deck.js`) and a labware type with a
+    15 mL tube's capacity and dead volume (`config/labware-types.js`).
+  - **Probes:** whether several probes can use tubes in one pass, given the tubes' spacing.
+
 ## Open decisions
 - **Mixing** (v0.2.0, item 10; noted 2026-10-22): the tools will need to mix wells. Andy's Biomek Software has no
   separate Mix step for the Span-8, so it has to be done another way. Options to look at: a transfer
@@ -1858,5 +1887,20 @@ overfilling a well or drawing more than it holds.
   room lets two labware sit side by side (`transfer-designer-page.md`, section 3). Not urgent.
   *2026-10-30 (#105):* the minimum is now 348px, so a stage's 320px editing box fits inside the
   column; the rest of this question is still open.
+- **Bubbles on the tips after the blowout** (Andy, 2026-11-30, from the open house art runs). With
+  food dye, a bubble formed on each tip after every blowout and grew over the run, since the tips
+  were reused with only rinses between. In a separate Biomek project made for the art show (so
+  the real project's techniques and liquid types weren't changed), Andy removed the blowout, he
+  thinks, and it helped a lot; that setup was done quickly and wasn't recorded. To work out
+  carefully in the real project and in GP_v1, as a copy rather than an edit of the techniques and
+  liquid types in use, then test before a real run. Both of these are to be tried, and
+  compared:
+  1. **Remove the blowout completely.** Risk to check: liquid left in the tip, so volumes come up
+     short, most for small volumes or dispenses above the liquid.
+  2. **Keep the blowout, but remove the pause between the dispense and the blowout**, so the
+     syringe doesn't stop between them. Tried during the art runs without success; how to do it
+     isn't known yet (the technique's and the pipetting template's settings, B56358AF chapters 7
+     and 8).
+  Whether it matters for the lab's own liquids, and not only food dye, is also open.
 - **Very large plates**: `WellGrid` allows at most 26 rows (A–Z). 1536-well plates (rows A–AF)
   would need a specification change.
