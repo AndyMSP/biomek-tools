@@ -1877,7 +1877,8 @@ overfilling a well or drawing more than it holds.
   the real project's techniques and liquid types weren't changed), Andy removed the blowout, he
   thinks, and it helped a lot; that setup was done quickly and wasn't recorded. To work out
   carefully in the real project and in GP_v1, as a copy rather than an edit of the techniques and
-  liquid types in use, then test before a real run. Two options considered:
+  liquid types in use, then test before a real run. Both of these are to be tried, and
+  compared:
   1. **Remove the blowout completely.** Risk to check: liquid left in the tip, so volumes come up
      short, most for small volumes or dispenses above the liquid.
   2. **Keep the blowout, but remove the pause between the dispense and the blowout**, so the
