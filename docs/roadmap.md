@@ -586,7 +586,12 @@ Last updated: 2026-11-30
   below). Not yet specified.
 - **Decided: GP_v2 names and speeds** (Andy, 2026-12-15; item 36, below): the designer writes the
   GP_v2 project's renamed techniques, Fluids, and two speed columns; old plans are translated on
-  opening. Not yet specified.
+  opening. **Specified** (Draft, 2026-12-15, hands-off workflow; ADR 0026, Proposed): two speeds in
+  a stage's settings (`stage-list.md`); modes with a speed, `fromGpV1Settings` and copied items
+  version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
+  `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
+  (`possible-contamination.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
+  GP_v2"; glossary "Pipetting mode".
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
