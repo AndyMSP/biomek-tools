@@ -281,13 +281,15 @@ export function fromGpV1Settings(settings) {
   ) {
     return settings;
   }
-  const translated = { ...settings };
+  // Entries, not assignment, so a property named "__proto__" (JSON can hold one) stays a property
+  // instead of setting the prototype, and the stage list still refuses it as extra.
+  const entries = Object.entries(settings).filter(
+    ([setting]) => !ENDS.some((end) => setting === `${end}Technique` || setting === `${end}LiquidType`),
+  );
   for (const end of ENDS) {
-    delete translated[`${end}Technique`];
-    delete translated[`${end}LiquidType`];
-    Object.assign(translated, gpV1EndTranslated(settings, end));
+    entries.push(...Object.entries(gpV1EndTranslated(settings, end)));
   }
-  return inStageSettingOrder(translated);
+  return inStageSettingOrder(entries);
 }
 
 // One end of GP_v1 `settings` translated (fromGpV1Settings): its technique, liquid type and speed
@@ -306,7 +308,9 @@ function gpV1EndTranslated(settings, end) {
       [speedSettingAt(end)]: null,
     };
   }
-  if (standsFor !== undefined && modesFor(end).some((mode) => mode.name === standsFor.mode)) {
+  const mode = standsFor === undefined ? undefined : modesFor(end).find((m) => m.name === standsFor.mode);
+  // A mixing pair whose mode can't mix in config/ counts as no mode, so this never throws.
+  if (mode !== undefined && !(standsFor.mixes && mode.mixingTechnique === null)) {
     return modeSettings(end, standsFor.mode, standsFor.mixes);
   }
   const kept = {};
@@ -332,23 +336,17 @@ function gpV1StandsFor(settings, end) {
     ?.standsFor;
 }
 
-// A copy of `settings` with the stage list's settings first, in its order (those present), then
-// every other property in the order it had, so the stage list lists extras in their original order.
-// e.g. { probes: [1], sourceMix: null, sourceTechnique: "x" } → { sourceTechnique: "x",
-// sourceMix: null, probes: [1] }.
-function inStageSettingOrder(settings) {
-  const ordered = {};
-  for (const setting of STAGE_SETTING_ORDER) {
-    if (Object.hasOwn(settings, setting)) {
-      ordered[setting] = settings[setting];
-    }
-  }
-  for (const [setting, value] of Object.entries(settings)) {
-    if (!STAGE_SETTING_ORDER.includes(setting)) {
-      ordered[setting] = value;
-    }
-  }
-  return ordered;
+// Settings made from `entries` ([name, value] pairs) with the stage list's settings first, in its
+// order (those present), then every other property in the order it had, so the stage list lists
+// extras in their original order. Built with Object.fromEntries, which defines each property, so a
+// "__proto__" entry stays a property. e.g. [["probes", [1]], ["sourceMix", null],
+// ["sourceTechnique", "x"]] → { sourceTechnique: "x", sourceMix: null, probes: [1] }.
+function inStageSettingOrder(entries) {
+  const stageSettings = STAGE_SETTING_ORDER.flatMap((name) =>
+    entries.filter(([setting]) => setting === name),
+  );
+  const others = entries.filter(([setting]) => !STAGE_SETTING_ORDER.includes(setting));
+  return Object.fromEntries([...stageSettings, ...others]);
 }
 
 // --- Stages ---

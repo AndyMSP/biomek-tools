@@ -4794,6 +4794,7 @@ describe("transfer-designer", () => {
     const medium = PIPETTING_MODES.find((mode) => mode.name === "Medium");
     const lines = text.split("\r\n");
     const columns = csvFields(lines[0]);
+    // Where the column named `column` is in each line, e.g. "SrcTechnique" → 5.
     const place = (column) => columns.indexOf(column);
     const replaced = [
       ["SrcTechnique", "Operation", medium.technique],
@@ -11696,6 +11697,27 @@ describe("transfer-designer", () => {
         ["MixOnly2", "Medium", { mixStep: true }],
       ],
     );
+  });
+
+  test("fromGpV1Settings keeps an own __proto__ property as a property, after the eight", () => {
+    const given = JSON.parse(
+      '{"sourceTechnique":"Operation","sourceLiquidType":"Medium","destinationTechnique":"Operation",' +
+        '"destinationLiquidType":"Medium","sourceMix":null,"destinationMix":null,"__proto__":{"x":1}}',
+    );
+    const translated = fromGpV1Settings(given);
+    assert.equal(Object.hasOwn(translated, "__proto__"), true);
+    assert.equal(Object.getPrototypeOf(translated), Object.prototype);
+    assert.equal(Object.keys(translated).at(-1), "__proto__");
+    assert.equal(Object.keys(translated).length, 9);
+  });
+
+  test("every mode an OperationMix pair stands for can mix in today's config/, so the can't-mix case doesn't arise yet", () => {
+    for (const pair of GP_V1_NAMES.filter((entry) => entry.standsFor.mixes === true)) {
+      const mode = PIPETTING_MODES.find((entry) => entry.name === pair.standsFor.mode);
+      if (mode !== undefined) {
+        assert.notEqual(mode.mixingTechnique, null, `${mode.name} can't mix`);
+      }
+    }
   });
 
   test("fromGpV1Settings translates each of the table's pairs, at each end where its mode is usable, to that mode's settings", () => {

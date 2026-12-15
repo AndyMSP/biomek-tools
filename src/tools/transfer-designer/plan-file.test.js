@@ -733,6 +733,15 @@ describe("plan-file", () => {
     assertRefused(file, /stage 3: The destination mix's share must be a number above 0 and at most 100/);
   });
 
+  test("a version 14 stage whose settings hold an own __proto__ property is refused as an extra setting", () => {
+    const text = JSON.stringify(asVersion14(fullFile())).replace(
+      '"destinationMix":null}',
+      '"destinationMix":null,"__proto__":{}}',
+    );
+    assert.notEqual(text.indexOf('"__proto__"'), -1);
+    assert.throws(() => planFromText(text), /also got "__proto__"/);
+  });
+
   test('mixing must match the technique: an older stage 2 with a sourceMix and sourceTechnique "Operation" is refused; with "OperationMix" it opens', () => {
     // An older file holds GP_v1's names; translated, the check names GP_v2's, from config/.
     const file = asVersion14(fullFile());
@@ -2277,6 +2286,7 @@ describe("plan-file", () => {
       ],
     );
     const opened = open(file);
+    // The settings of the opened plan's stage `id`.
     const settingsOf = (id) => opened.stageList.get(id).settings;
     assert.deepEqual([modeOf("source", settingsOf("1")), modeOf("destination", settingsOf("1"))], ["Slow", "Non-Contact"]);
     assert.deepEqual(settingsOf("1").sourceMix, exampleMix());

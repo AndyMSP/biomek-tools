@@ -286,6 +286,7 @@ describe("possible-contamination", () => {
     // type is one no mode has.
     const known = new Set(PIPETTING_MODES.map((mode) => mode.liquidType));
     const otherLiquidType = ["Custom_Liquid", "Custom_Liquid_2"].find((name) => !known.has(name));
+    assert.notEqual(otherLiquidType, undefined, "config/ already uses both stand-in liquid type names");
     const { plan, stageId } = oneStagePlan((settings) => ({
       ...settings,
       destinationTechnique: NON_TOUCHING.technique,

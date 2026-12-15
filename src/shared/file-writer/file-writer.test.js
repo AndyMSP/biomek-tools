@@ -529,12 +529,14 @@ describe("file-writer", () => {
     };
     const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
     const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    // The speed of the mode called `name`, as the file writes it, e.g. "Slow" → "50".
     const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
     assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
   });
 
   test("speeds: 150.5 and 0.125 are written 150.5 and 0.125; 0.0004 is rounded to 0", () => {
     const base = withTransfersIn(planWithStages(1), ["1"]);
+    // The row's two speed columns for a stage given these two speeds.
     const speedsOf = (sourceAspirateSpeed, destinationDispenseSpeed) => {
       const settings = { ...defaultSettings(), sourceAspirateSpeed, destinationDispenseSpeed };
       const [, row] = rowsOf(fileNamed(write(changeStageSettings(base, "1", settings)), "Stages.csv"));
