@@ -86,7 +86,10 @@ Finish                          report on all labware data
 2. **A stage worklist:** one row per tip change or substage, in the order they run. Its columns:
    `NewTip, TipType, LoadProbes, TransferFile, Probes, SrcTechnique, SrcLiquidType, DestTechnique,
    DestLiquidType, SrcLabwareType, DestLabwareType, SrcMixVolume, SrcMixTimes, SrcMixSpeed,
-   DestMixVolume, DestMixTimes, DestMixSpeed`.
+   DestMixVolume, DestMixTimes, DestMixSpeed, SrcAspSpeed, DestDispSpeed` (the last two since
+   2026-12-15, ADR 0026: the aspirate speed at the sources and the dispense speed at the
+   destinations, in µL/s, read by GP_v2's techniques; empty on a row whose technique has fixed
+   speeds, such as a mix step's).
    - A **tip-change row** (`NewTip` 1) gives the tip type and the probes to load, and leaves the
      other columns empty.
    - A **transfer row** (`NewTip` 0) gives one substage's Transfer From File file and settings. Its
@@ -101,7 +104,8 @@ specification.
 
 ### Stages and substages
 A **stage** (`docs/glossary.md`) is a group of operations that can run in any order and share one
-set of settings: the technique and liquid type at the sources and at the destinations. (Its probes
+set of settings: the technique, liquid type and speed at the sources and at the destinations (the
+speeds since 2026-12-15, ADR 0026), and its mixes. (Its probes
 are its tip change's, below.) The file writer splits each stage into **substages**: the stage's
 transfers that share one source labware type and one destination labware type. Each substage is one transfer
 row, with the stage's settings. A stage's substages are consecutive rows, in any order among
@@ -121,12 +125,15 @@ The method supports mixing, and the tool offers it (Andy, 2026-10-29 and 2026-10
 mixing preview). A stage can mix at its sources before aspirating, and at its destinations after
 dispensing, each with its own volume, number of times and speed. Mixing is done by techniques that
 read the mix columns:
-- **A technique that mixes** (Andy's OperationMix) mixes before aspirating with `=SrcMixVolume`,
+- **A technique that mixes** (Andy's OperationMix; `Transfer_Submerged_Mix_v1` in GP_v2 since
+  2026-12-15) mixes before aspirating with `=SrcMixVolume`,
   `=SrcMixTimes` and `=SrcMixSpeed`, and after dispensing with the `=DestMix...` variables. Where a
-  row doesn't mix, it uses a technique that doesn't (e.g. Operation), because a technique that
+  row doesn't mix, it uses a technique that doesn't (e.g. Operation; `Transfer_Submerged_v1` in
+  GP_v2), because a technique that
   mixes rejects 0 mix times.
 - **Mixing on its own,** without moving liquid, is a stage whose transfers go from a well to itself,
-  with a volume above 0, using a technique that only mixes (Andy's MixOnly2) at both ends, whose
+  with a volume above 0, using a technique that only mixes (Andy's MixOnly2; `Mix_Only_v1` in GP_v2)
+  at both ends, whose
   template mixes only at the dispense end. Biomek doesn't change the well's volume, and the tool
   doesn't count those transfers in its contents tracking. The tool calls such a stage a **mix
   step** (`docs/glossary.md`).
@@ -156,11 +163,12 @@ How the tool decides the mix columns:
   be checked at the instrument. It's shown as soon as it appears, as an overdraw is, and the files
   can't be written until it's fixed.
 - **The technique follows the mixing.** Each pipetting mode in `config/` names the technique used
-  when that end doesn't mix and the one used when it does (Operation and OperationMix), or none if
+  when that end doesn't mix and the one used when it does (Operation and OperationMix in GP_v1;
+  `Transfer_Submerged_v1` and `Transfer_Submerged_Mix_v1` in GP_v2), or none if
   the mode can't mix there (Non-Contact). Switching mixing on or off at an end switches that end's
   stored technique in the same edit, so the stored technique is always the one Biomek gets.
-- **A mix step** uses its own mode, from `config/` (MixOnly2 at both ends), and its `destinationMix`,
-  since MixOnly2 mixes at the dispense end. Each of its wells is a transfer from the well into
+- **A mix step** uses its own mode, from `config/` (MixOnly2 at both ends; `Mix_Only_v1` in GP_v2),
+  and its `destinationMix`, since that technique mixes at the dispense end. Each of its wells is a transfer from the well into
   itself of a placeholder volume (`MIX_STEP_VOLUME` in `config/`; Andy, 2026-10-30), since a row
   needs a transfer to mix at;
   whether that volume matters is to be checked at the Biomek.
@@ -217,3 +225,6 @@ How the tool decides the mix columns:
 - **2026-10-30 (Andy):** how the tool decides the mix columns (from the mixing preview): a mix for
   each end of a stage as a share of the well, times and speed; one mix volume per row, worked out
   by the tool and capped at the tip's limit; the technique following the mixing; mix steps.
+- **2026-12-15 (Andy):** the method's Biomek project became GP_v2, with the lab's techniques
+  renamed and taking their speeds from the stage worklist: two columns added, `SrcAspSpeed` and
+  `DestDispSpeed`, and a stage's settings gain the two speeds (ADR 0026).
