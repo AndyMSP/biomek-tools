@@ -3097,10 +3097,12 @@ so the tests follow `config/` (CLAUDE.md, "Testing").
   the eight, and the result's prototype is `Object.prototype`; a version 14 plan file whose stage's
   settings hold `"__proto__": {}` is refused by the stage list as an extra setting naming
   `__proto__`.
-- **A mode that can't mix** (from the build's review): with `config/`'s modes replaced for the test
-  by ones where Medium's `mixingTechnique` is `null` (the module's way to give it other modes, or the
-  test's own copy of the translation's rule if there's none), `OperationMix` with `Medium` keeps its
-  names with a `null` speed, and nothing throws.
+- **A mode that can't mix** (from the build's review): not testable with today's `config/`, where
+  every mode an `OperationMix` pair stands for can mix, and the module reads `config/` directly (no
+  way to give it other modes, and adding one only for this would be speculative). The code checks it
+  where the end is translated, with a comment saying why; a test checks that every mode an
+  `OperationMix` pair stands for has a `mixingTechnique` in today's `config/`, so the case is known
+  not to arise until `config/` changes.
 - It changes nothing it's given (the settings object and its mixes are as they were).
 - The translated settings of each table pair, used as a stage's settings with mixes that match
   (`OperationMix` with a mix, `Operation` without, `MixOnly2` as a mix step's), are accepted by
