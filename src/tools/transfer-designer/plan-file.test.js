@@ -6,6 +6,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { TIP_TYPES } from "../../../config/tip-types.js";
 import { DECK } from "../../../config/deck.js";
 import { gridOf, deadVolumeOf } from "../../shared/deck/deck.js";
@@ -43,6 +44,7 @@ import {
   setOsmolality,
   setWellLabel,
   modesFor,
+  modeOf,
   modeSettings,
   defaultSettings,
   changeStageSettings,
@@ -2216,5 +2218,173 @@ describe("plan-file", () => {
     const tableStage = structuredClone(file);
     tableStage.transferTables[0].stages[0].stage = "99";
     assertRefused(tableStage, 'transfer table 1 names stage "99", which isn\'t one of the file\'s stages.');
+  });
+
+  // --- Version 15: GP_v2 names and speeds (2026-12-15, item 36) ---
+
+  // The stage list's eight settings, in its order (stage-list.md).
+  const EIGHT_SETTINGS = [
+    "sourceTechnique",
+    "sourceLiquidType",
+    "sourceAspirateSpeed",
+    "destinationTechnique",
+    "destinationLiquidType",
+    "destinationDispenseSpeed",
+    "sourceMix",
+    "destinationMix",
+  ];
+
+  // A plan with three stages: "1" mixing its sources in the Slow mode (exampleMix()) and
+  // dispensing in Non-Contact, "2" Fast at both ends, and "3" a mix step. Settings come from config/.
+  function gpV2Plan() {
+    let { plan } = emptyPlan();
+    plan = changeStageSettings(plan, "1", {
+      ...modeSettings("source", "Slow", true),
+      ...modeSettings("destination", "Non-Contact"),
+      sourceMix: exampleMix(),
+      destinationMix: null,
+    });
+    plan = addStage(plan, null).plan;
+    plan = changeStageSettings(plan, "2", {
+      ...modeSettings("source", "Fast"),
+      ...modeSettings("destination", "Fast"),
+      sourceMix: null,
+      destinationMix: null,
+    });
+    return addMixStep(plan, null).plan;
+  }
+
+  test("version 15: a Slow-mixing and Non-Contact stage, a Fast stage and a mix step are saved with the eight settings in order, the mix step's speeds null, and open as the same plan", () => {
+    const plan = gpV2Plan();
+    const file = JSON.parse(planToText(plan, SAVED_BY));
+    assert.equal(file.version, 15);
+    for (const stage of file.stages) {
+      assert.deepEqual(Object.keys(stage.settings), EIGHT_SETTINGS);
+    }
+    assert.deepEqual([file.stages[2].settings.sourceAspirateSpeed, file.stages[2].settings.destinationDispenseSpeed], [null, null]);
+    assert.deepEqual(contentsOf(open(file)), contentsOf(plan));
+  });
+
+  test("version 15: a version 14 file with GP_v1's names opens with each end the mode it stood for, and saves as version 15 with GP_v2's names and speeds", () => {
+    const plan = gpV2Plan();
+    const file = asVersion14(JSON.parse(planToText(plan, SAVED_BY)));
+    assert.deepEqual(
+      file.stages.map(({ settings }) => [settings.sourceTechnique, settings.sourceLiquidType, settings.destinationTechnique, settings.destinationLiquidType]),
+      [
+        ["OperationMix", "Slow", "NonContact", "Medium"],
+        ["Operation", "Fast", "Operation", "Fast"],
+        ["MixOnly2", "Medium", "MixOnly2", "Medium"],
+      ],
+    );
+    const opened = open(file);
+    const settingsOf = (id) => opened.stageList.get(id).settings;
+    assert.deepEqual([modeOf("source", settingsOf("1")), modeOf("destination", settingsOf("1"))], ["Slow", "Non-Contact"]);
+    assert.deepEqual(settingsOf("1").sourceMix, exampleMix());
+    assert.deepEqual([modeOf("source", settingsOf("2")), modeOf("destination", settingsOf("2"))], ["Fast", "Fast"]);
+    assert.equal(isMixStep(opened, "3"), true);
+    assert.deepEqual([settingsOf("3").sourceAspirateSpeed, settingsOf("3").destinationDispenseSpeed], [null, null]);
+    assert.deepEqual(contentsOf(opened), contentsOf(plan));
+    assert.equal(planToText(opened, SAVED_BY), planToText(plan, SAVED_BY));
+  });
+
+  test("version 15: a version 14 stage with a pair GP_v1 didn't have keeps its names, with a null speed", () => {
+    const file = asVersion14(fullFile());
+    Object.assign(file.stages[0].settings, { sourceTechnique: "Aspirate_Slow", sourceLiquidType: "Cells" });
+    const { settings } = open(file).stageList.get("1");
+    assert.deepEqual([settings.sourceTechnique, settings.sourceLiquidType, settings.sourceAspirateSpeed], ["Aspirate_Slow", "Cells", null]);
+    assert.equal(modeOf("source", settings), null);
+  });
+
+  test("version 15: a version 14 stage holding sourceAspirateSpeed, and a version 9 randomization's settings holding destinationDispenseSpeed, are refused", () => {
+    const file = asVersion14(fullFile());
+    file.stages[1].settings = { ...file.stages[1].settings, sourceAspirateSpeed: 150 };
+    assertRefused(file, 'stage 2\'s settings have "sourceAspirateSpeed", which a version 14 file\'s stages don\'t have.');
+    const version9 = asVersion9(JSON.parse(planToText(randomizingPlan(), SAVED_BY)));
+    const notRun = version9.randomizations.findIndex((randomization) => randomization.stages.length === 0);
+    version9.randomizations[notRun].settings = { ...version9.randomizations[notRun].settings, destinationDispenseSpeed: 150 };
+    assertRefused(
+      version9,
+      `randomization ${notRun + 1}'s settings have "destinationDispenseSpeed", which a version 9 file's randomizations don't have.`,
+    );
+  });
+
+  test("version 15: a version 15 stage with the six settings of version 14 is refused naming both speeds; GP_v1's names with a speed are kept as they are", () => {
+    const file = fullFile();
+    const { sourceAspirateSpeed, destinationDispenseSpeed, ...six } = file.stages[0].settings;
+    file.stages[0].settings = six;
+    assertRefused(file, /stage 1: A stage's settings need .+, but are missing "sourceAspirateSpeed", "destinationDispenseSpeed"\./);
+    const kept = fullFile();
+    Object.assign(kept.stages[1].settings, { sourceTechnique: "Operation", sourceLiquidType: "Medium", sourceAspirateSpeed: 150 });
+    const { settings } = open(kept).stageList.get("2");
+    assert.deepEqual([settings.sourceTechnique, settings.sourceLiquidType, settings.sourceAspirateSpeed], ["Operation", "Medium", 150]);
+    assert.equal(modeOf("source", settings), null);
+  });
+
+  test("version 15: a version 13 randomization not yet run, with Operation and Medium at both ends, opens with the Medium mode's settings", () => {
+    const plan = randomizingPlan();
+    const file = asVersion13(JSON.parse(planToText(plan, SAVED_BY)));
+    const notRun = file.randomizations.findIndex((randomization) => randomization.stages.length === 0);
+    Object.assign(file.randomizations[notRun].settings, {
+      sourceTechnique: "Operation",
+      sourceLiquidType: "Medium",
+      destinationTechnique: "Operation",
+      destinationLiquidType: "Medium",
+      sourceMix: null,
+      destinationMix: null,
+    });
+    const opened = open(file);
+    assert.deepEqual(opened.randomizations[notRun].settings, {
+      ...modeSettings("source", "Medium"),
+      ...modeSettings("destination", "Medium"),
+      sourceMix: null,
+      destinationMix: null,
+    });
+  });
+
+  test("version 15: a version 9 run randomization's settings are translated, checked and dropped; its stages are translated", () => {
+    const { plan } = settingsOnStagesPlan();
+    const file = asVersion9(JSON.parse(planToText(plan, SAVED_BY)));
+    const run = file.randomizations.find((randomization) => randomization.stages.length > 0);
+    assert.equal(run.settings.sourceAspirateSpeed, undefined);
+    const opened = open(file);
+    assert.equal(opened.randomizations[0].settings, null);
+    assert.deepEqual(
+      stageOrder(opened).map((id) => opened.stageList.get(id).settings),
+      stageOrder(plan).map((id) => plan.stageList.get(id).settings),
+    );
+  });
+
+  test("version 15: the shared-tips plan (version 9) opens with every stage's ends the Medium mode, and saves as version 15", () => {
+    const text = readFileSync(new URL("../../../tests/fixtures/shared-tips/randomized-plan-v9.json", import.meta.url), "utf8");
+    const opened = planFromText(text);
+    for (const id of stageOrder(opened)) {
+      const { settings } = opened.stageList.get(id);
+      assert.deepEqual([modeOf("source", settings), modeOf("destination", settings)], ["Medium", "Medium"], id);
+    }
+    assert.equal(JSON.parse(planToText(opened, SAVED_BY)).version, 15);
+  });
+
+  test("version 15: translation comes after the older steps: a version 2 Operation and Slow opens as Slow, not mixing; a version 1 OperationMix without a mix is refused with the mixing rule's message", () => {
+    const version2 = version2File();
+    version2.stages[0].settings.sourceLiquidType = "Slow";
+    assert.equal(version2.stages[0].settings.sourceTechnique, "Operation");
+    const { settings } = open(version2).stageList.get("1");
+    assert.equal(modeOf("source", settings), "Slow");
+    assert.equal(settings.sourceMix, null);
+    assert.deepEqual(settings, { ...settings, ...modeSettings("source", "Slow") });
+    const version1 = version1File();
+    assert.deepEqual([version1.stages[0].settings.sourceTechnique, version1.stages[0].settings.sourceLiquidType], ["Operation", "Medium"]);
+    version1.stages[0].settings.sourceTechnique = "OperationMix";
+    const medium = PIPETTING_MODES.find((mode) => mode.name === "Medium");
+    assertRefused(
+      version1,
+      `stage 1: The source doesn't mix, so its technique must be "${medium.technique}" (Medium's technique without mixing), but it's "${medium.mixingTechnique}".`,
+    );
+  });
+
+  test("version 15: a damaged version 5 file keeps its message: a stage without sourceMix is refused as missing it", () => {
+    const file = version5File();
+    delete file.stages[1].settings.sourceMix;
+    assertRefused(file, /stage 2: A stage's settings need .+, but are missing "sourceMix"\./);
   });
 });
