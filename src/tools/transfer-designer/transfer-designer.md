@@ -212,6 +212,23 @@
 > checked in simulation; empty wells can be picked. Still to review: every new message. It becomes
 > Final once built, tested by Andy and checked in simulation.
 
+> **Draft change (2026-12-15, GP_v2 names and speeds, roadmap item 36; ADR 0026):** on 2026-12-15
+> the lab's Biomek project became **GP_v2** (`biomek.md`): its techniques were renamed with a
+> version, liquid types Slow, Medium and Fast were deleted, and the techniques take their speeds
+> from the stage worklist. So a **pipetting mode is a technique, a liquid type and a speed**, and a
+> stage's settings hold two speeds (`stage-list.md`): `modeSettings` gives the speed, `modeOf`
+> matches it, and `setStageMix` keeps it (section 3, "Pipetting modes", "Mixing"); a mix step's
+> speeds are `null` (section 3, "Mix steps"); `config/pipetting-modes.js` gives each mode a `speed`
+> and the GP_v2 names, and `config/mixing.js`'s `MIX_STEP_MODE` the GP_v2 names (section 3,
+> "Configuration"). **Plans made for GP_v1** are translated by a new function,
+> `fromGpV1Settings`, which plan files (`plan-file.md`, format version 15) and copied items
+> (version 7) use on older settings (section 3, "Plans made for GP_v1"). Decided by Andy,
+> 2026-12-15 (roadmap, item 36): keep the liquid types and add speeds; translate old plans; mix
+> steps write no speed; the shared-tips regression fixture stays untouched, its test translating the
+> expected `Stages.csv` (section 6). Written in the hands-off workflow (CLAUDE.md, "Workflows"), so
+> the choices made for Andy are listed in its pull request. It becomes Final once built, tested by
+> Andy and run in simulation on GP_v2.
+
 ## 1. Purpose
 `transfer-designer.js` holds the transfer designer's rules: what a **plan** (`docs/glossary.md`) is,
 and every edit that can be made to one, each checked so that a plan is always valid. A tool shows a
@@ -391,10 +408,63 @@ without transfers isn't run.
 
 
 ### Pipetting modes
-A stage's techniques and liquid types are chosen as **pipetting modes** (`docs/glossary.md`), listed
-in `config/pipetting-modes.js` (below). A mode at one end sets that end's technique and liquid type
-together. Reading back, a stage's technique and liquid type at an end give its mode, or none if they
-aren't one of the modes (for example, after the modes in `config/` change).
+A stage's techniques, liquid types and speeds are chosen as **pipetting modes**
+(`docs/glossary.md`), listed in `config/pipetting-modes.js` (below). A mode at one end sets that
+end's technique, liquid type and speed together: at the sources the speed is the stage's
+`sourceAspirateSpeed`, at the destinations its `destinationDispenseSpeed` (`stage-list.md`).
+Reading back, a stage's technique, liquid type and speed at an end give its mode, or none if they
+aren't one of the modes (for example, after the modes in `config/` change, or a speed set to one no
+mode has).
+- **Why the speed is part of the mode** (2026-12-15; ADR 0026): in GP_v2 the lab's modes share one
+  liquid type, Fluids, and Slow, Medium and Fast share their techniques too, so only the speed tells
+  them apart. Before 2026-12-15 each had a liquid type of its own, which set its speeds.
+- **A mode's speed is its speed at both ends** it's usable at: Medium aspirates at 150 µL/s at the
+  sources and dispenses at 150 µL/s at the destinations (the values are in `config/`).
+
+### Plans made for GP_v1
+Plans saved before 2026-12-15 name GP_v1's techniques and liquid types, which Biomek no longer has
+(`biomek.md`), and hold no speeds. **`fromGpV1Settings(settings)`** translates such settings
+(the six-setting form, `stage-list.md` before 2026-12-15) to the eight-setting form, end by end, so
+an old plan writes the files its modes now stand for (Andy, 2026-12-15). Plan files of format
+versions 1 to 14 and copied items of versions 1 to 6 use it (`plan-file.md`; section 3, "Moving and
+copying"); nothing else does.
+- **The GP_v1 names**, `GP_V1_NAMES`, a constant in this module (not in `config/`: it records what
+  old files hold, which never changes, as `plan-file`'s format constants do), each pair standing for
+  a mode, with or without mixing, or for a mix step's end:
+
+  | GP_v1 technique | GP_v1 liquid type | Stands for |
+  |---|---|---|
+  | `Operation` | `Slow` | the mode `Slow`, not mixing |
+  | `Operation` | `Medium` | `Medium`, not mixing |
+  | `Operation` | `Fast` | `Fast`, not mixing |
+  | `OperationMix` | `Slow` | `Slow`, mixing |
+  | `OperationMix` | `Medium` | `Medium`, mixing |
+  | `OperationMix` | `Fast` | `Fast`, mixing |
+  | `NonContact` | `Medium` | `Non-Contact`, not mixing |
+  | `MixOnly2` | `Medium` | a mix step's end |
+
+  (These are the names `config/pipetting-modes.js` and `config/mixing.js` held from 2026-10-28 to
+  2026-12-15; the general-purpose method, GP_v1, was built with them on 2026-10-27, `biomek.md`.)
+- **At each end** (`source`, then `destination`), if the end's technique and liquid type are a pair
+  above **and** the mode it stands for is in `config/` and usable at that end, the end gets that
+  mode's settings at that end, as `modeSettings(end, name, mixes)` gives them (its technique or
+  mixing technique, its liquid type and its speed). For a mix step's end it gets `MIX_STEP_MODE`'s
+  technique and liquid type, and a speed of `null`. Otherwise (a pair not in the table, such as an
+  earlier stand-in name, or `NonContact` at the source) the end keeps its technique and liquid type,
+  and its speed is `null`: it's no mode, as it was no mode before.
+- **Mixes are kept as they are**, so a translated end mixes exactly when it did. The table keeps the
+  mixing technique with mixing, so an old stage that met the mixing rule still meets it; one that
+  broke it (a mix with `Operation`, say) still breaks it, and is refused by the checks that follow,
+  as before.
+- It returns a **new settings object** with exactly the eight settings, in the stage list's order,
+  and changes nothing it's given. **It checks nothing:** settings that aren't an object, or that
+  have the speeds already, or lack a technique or liquid type, are returned unchanged (as given),
+  so the stage list's own checks, which run next, report them with their usual messages. A
+  technique or liquid type that isn't text is treated as not in the table.
+- Example: `{ sourceTechnique: "OperationMix", sourceLiquidType: "Slow", destinationTechnique:
+  "NonContact", destinationLiquidType: "Medium", sourceMix: { share: 90, times: 3, speed: 400 },
+  destinationMix: null }` → the Slow mode's mixing technique, liquid type and speed at the source,
+  Non-Contact's technique, liquid type and speed at the destination, the same two mixes.
 
 ### Mixing
 A stage holds a mix for each end, or `null` (`stage-list.md`). Biomek mixes only with a technique
@@ -403,14 +473,15 @@ technique follows its mixing** (ADR 0007, "Mixing"):
 - Each pipetting mode names two techniques: `technique`, used when that end doesn't mix, and
   `mixingTechnique`, used when it does, or `null` if the mode can't mix (Non-Contact can't;
   `biomek.md`). Its liquid type is the same either way.
-- **The rule:** at an end whose technique and liquid type are one of a mode's, the stage mixes
+- **The rule:** at an end whose technique, liquid type and speed are one of a mode's, the stage mixes
   exactly when the technique is that mode's `mixingTechnique`. So a mix with the mode's `technique`,
   or no mix with its `mixingTechnique`, is refused. Every change of a stage's settings is checked
   (`changeStageSettings`), so a plan file can't bring in a stage that breaks it (`plan-file.md`).
-  An end whose technique and liquid type aren't one of the modes isn't checked: the tool can't know
-  whether its technique mixes.
+  An end whose technique, liquid type and speed aren't one of the modes isn't checked: the tool
+  can't know whether its technique mixes.
 - **Switching mixing on or off** (`setStageMix`) sets the end's mix and switches its technique to
-  the mode's `mixingTechnique` or `technique` in the same edit, keeping its liquid type. It needs
+  the mode's `mixingTechnique` or `technique` in the same edit, keeping its liquid type and its
+  speed. It needs
   the end to be one of the modes, and a mode that can mix to switch it on. If the end already has
   that mix (equal `share`, `times` and `speed`, or both `null`), the same plan is returned, as an
   unchanged experiment name is.
@@ -429,15 +500,19 @@ of its wells in place (ADR 0007, "Mixing"). It's still a stage, in the stage lis
 order, using its tip group's tips, and becoming stage-worklist rows; the plan file needs nothing
 new for it (`plan-file.md`).
 - **Its settings** are `MIX_STEP_MODE` (`config/mixing.js`, below) at both ends, the technique that
-  only mixes and its liquid type; no source mix; and a destination mix, since that technique mixes
-  at the dispense end (ADR 0007). The **default mix step settings**, for a mix step with none to
-  copy: `MIX_STEP_MODE` at both ends, `sourceMix` `null`, `destinationMix` `DEFAULT_MIX`. A stage
+  only mixes and its liquid type; **no speeds** (`sourceAspirateSpeed` and
+  `destinationDispenseSpeed` `null`, since that technique has fixed speeds of its own and the file
+  writer then leaves the speed columns empty; Andy, 2026-12-15); no source mix; and a destination
+  mix, since that technique mixes at the dispense end (ADR 0007). The **default mix step
+  settings**, for a mix step with none to copy: `MIX_STEP_MODE` at both ends, both speeds `null`,
+  `sourceMix` `null`, `destinationMix` `DEFAULT_MIX`. A stage
   **is a mix step** (`isMixStep`) exactly when its technique and liquid type are `MIX_STEP_MODE`'s
   at both ends. (Since that technique isn't one of the pipetting modes', the mixing rule above
   doesn't check it.)
 - **Its settings are checked** whenever a stage's settings change (`changeStageSettings`, so plan
   files too; from #112's review): `MIX_STEP_MODE`'s technique is used at both ends or at neither;
-  a mix step has no source mix and has a destination mix; and **a stage with transfers keeps its
+  a mix step has no speeds (both `null`; 2026-12-15); a mix step has no source mix and has a
+  destination mix; and **a stage with transfers keeps its
   kind**, so a transfer stage's transfers never become a mix step's row, nor a mix step's mixed
   wells a transfer stage's. (A stage without transfers may change kind: a plan file's stages are
   given their settings before their transfers, `plan-file.md`.)
@@ -2058,7 +2133,7 @@ It's the same as `pasteItems(plan, copyOf(plan, items), place)`:
 ```js
 {
   format: "biomek-tools copied items",
-  version: 6,
+  version: 7,
   items: [
     { kind: "stage", stage, tips, group },   // tips: the tip change of the tip group it came from
     { kind: "tipGroup", tips, stages: [stage, …] },
@@ -2073,11 +2148,22 @@ A transfer table's **`transferTable`** holds its `table` and `sources`, and its 
 owned stage's component, the stage itself, and the tips of its tip group (never `null`: each starts
 its own).
 
+**Copied items version 7** (2026-12-15, GP_v2 names and speeds, item 36): every stage's `settings`,
+and a randomization's `settings` when given, have the eight settings (`stage-list.md`). `copyOf`
+writes version 7; `pasteItems` reads versions 1 to 7. **In a version 1 to 6 copy**, each stage's
+`settings` and each randomization's `settings` (when not `null`) are translated with
+`fromGpV1Settings` (section 3, "Plans made for GP_v1") before anything checks them, so a copy made
+before 2026-12-15 pastes with the modes it had. A version 1 to 6 copy whose stage or randomization
+`settings` is an object holding `sourceAspirateSpeed` or `destinationDispenseSpeed` is refused
+first, with the form message, unchanged (`Can't paste: item 2 isn't a stage, tip group or
+randomization as the transfer designer copies them.`): it holds something its version never held,
+and the eight settings would otherwise pass. Nothing else in the form changes from version 6.
+
 **Copied items version 6** (2026-11-11, mixing boxes, item 34): items may be mixing boxes, each
 `{ kind: "mixingBox", mixingBox, stages }`: `mixingBox` holds its `way` only (`{ way }`), and
 `stages` each of its mix steps, in order, as `{ stage, tips }`, `stage` a stage as copied (its name,
 settings and transfers) and `tips` its tip group's (never `null`: each starts its own). `copyOf`
-writes version 6; `pasteItems` reads versions 1 to 6. A mixing box item in a version 1 to 5 copy is
+wrote version 6 until version 7 (above); `pasteItems` reads versions 1 to 7. A mixing box item in a version 1 to 5 copy is
 refused with the form message, unchanged (`Can't paste: item 2 isn't a stage, tip group or
 randomization as the transfer designer copies them.`). A pasted mixing box is checked as
 `setMixingBoxes` checks a plan file's (`way` one of `MIXING_WAYS`, each stage a mix step with at
@@ -2148,7 +2234,7 @@ several filler wells as newer, rather than with a confusing message (as plan fil
 
 **Pasting checks everything**, as opening a plan file does (ADR 0010): copied items may come from
 another plan or the system clipboard, so they're never trusted. `pasteItems` refuses, changing
-nothing, anything that isn't copied items in this form (version 1, 2, 3, 4, 5 or 6), and checks every value with
+nothing, anything that isn't copied items in this form (version 1, 2, 3, 4, 5, 6 or 7), and checks every value with
 the rules of the edit that would make it: names (`renameStage`), settings (`changeStageSettings`),
 transfers (`addTransfer`: wells on this plan's deck, the stage rule, a mix step's wells), tips
 (`setTipType`, `setTipProbes`), a randomization's values (`setRandomization`) and its stages (as
@@ -2273,22 +2359,28 @@ writer refuses the plan until they're fixed.
 ### Configuration
 Two files in `config/` (ADR 0009), which this module's tests check:
 - **`config/pipetting-modes.js`** exports `PIPETTING_MODES`: a list of
-  `{ name, technique, mixingTechnique, liquidType, ends, touchesLiquid }`, e.g.
-  `{ name: "Slow", technique: "Operation", mixingTechnique: "OperationMix", liquidType: "Slow", ends: ["source", "destination"], touchesLiquid: true }`.
+  `{ name, technique, mixingTechnique, liquidType, speed, ends, touchesLiquid }`, e.g.
+  `{ name: "Slow", technique: "Transfer_Submerged_v1", mixingTechnique: "Transfer_Submerged_Mix_v1", liquidType: "Fluids", speed: 50, ends: ["source", "destination"], touchesLiquid: true }`.
   `name`, `technique` and `liquidType` are names; `mixingTechnique` is a name different from
   `technique`, or `null` if the mode can't mix; `liquidType` also follows Biomek's rule for liquid
   type names (letters, digits and underscores, starting with a letter; B56358AF, 9-4); `ends` is a
-  non-empty list of `"source"` and `"destination"`, each at most once. No two modes share a name;
-  for each end, no technique-and-liquid-type pair appears twice among its modes' `technique`s and
-  `mixingTechnique`s together (or reading a stage's mode back, or whether it mixes, would be
-  ambiguous); and each end has at least one mode. The lab's modes: Slow, Medium and Fast mix with
-  `OperationMix` (Andy's technique, which works with any liquid type; `biomek.md`), and Non-Contact
-  can't mix (`null`). `touchesLiquid` (added 2026-11-08, item 27; ADR 0021) is `true` if pipetting
+  non-empty list of `"source"` and `"destination"`, each at most once. `speed` (added 2026-12-15;
+  ADR 0026) is the mode's speed in µL/s, a number above 0: the aspirate speed when the mode is used
+  at the sources, the dispense speed at the destinations. No two modes share a name;
+  for each end, no technique, liquid type and speed appear together twice among its modes'
+  `technique`s and `mixingTechnique`s (or reading a stage's mode back, or whether it mixes, would be
+  ambiguous); and each end has at least one mode. **The lab's modes** (GP_v2, Andy, 2026-12-15;
+  `biomek.md`): all four use liquid type `Fluids`; Slow (`speed` 50), Medium (150) and Fast (250)
+  use `Transfer_Submerged_v1`, and `Transfer_Submerged_Mix_v1` for mixing; Non-Contact (150,
+  destination only) uses `Transfer_Above_v1` and can't mix (`null`). The speeds keep what GP_v1's
+  liquid types gave (Non-Contact used Medium's). The technique names are written only here and in
+  `config/mixing.js`, so a new version of a technique (`_v2`) is a change to `config/` alone (Andy,
+  2026-12-15). `touchesLiquid` (added 2026-11-08, item 27; ADR 0021) is `true` if pipetting
   in the mode touches the liquid in the well, `false` if not; a mode usable at the source must have
   `true`, and a mode with `false` can't mix (`mixingTechnique` `null`). Slow, Medium and Fast
   `true`, Non-Contact `false` (not verified on the instrument; `biomek.md`, "Not yet known"). This module doesn't use it; `possible-contamination` does. It replaces `config/techniques.js` and
   `config/liquid-types.js`, which are removed (Andy, 2026-10-26: each name is then written once).
-  The names are the ones used in the general-purpose method (`biomek.md`, 2026-10-27).
+  The names are the ones used in the general-purpose method, GP_v2 since 2026-12-15 (`biomek.md`).
   It also exports `DEFAULT_PIPETTING_MODE`, the name of the mode a new plan's stage uses at both
   ends, e.g. `"Medium"`; it must be a mode usable at both ends.
 - **`config/tip-types.js`** exports `TIP_TYPES`: a non-empty list of tip type names, e.g.
@@ -2297,8 +2389,10 @@ Two files in `config/` (ADR 0009), which this module's tests check:
   on, `{ share: 90, times: 3, speed: 400 }` (90% of the well, 3 times, at 400 µL/s; Andy,
   2026-10-29). It must be a mix the stage list accepts (`stage-list.md`). It also exports
   `MIX_STEP_MODE`, the technique and liquid type of a mix step at both ends,
-  `{ technique: "MixOnly2", liquidType: "Medium" }` (Andy's mix-only technique; its liquid type
-  doesn't matter, since every mix speed comes from the worklist; Andy, 2026-10-29): names, the
+  `{ technique: "Mix_Only_v1", liquidType: "Fluids" }` (GP_v2's mix-only technique, Andy,
+  2026-12-15, formerly `MixOnly2` with `Medium`; its liquid type doesn't matter, since every mix
+  speed comes from the worklist and its other speeds are fixed in the technique; Andy, 2026-10-29
+  and 2026-12-15): names, the
   liquid type following Biomek's rule, and the technique none of the pipetting modes' techniques or
   mixing techniques, so a mix step is never read as a mode; and `MIX_STEP_VOLUME`, a mixed well's
   placeholder transfer volume in µL, `1` (Andy, 2026-10-30), a number above 0; and
@@ -2337,8 +2431,10 @@ given; "returns the plan with …" means a new plan.
 | Function | Returns |
 |---|---|
 | `modesFor(end)` | the pipetting modes usable at `end` (`"source"` or `"destination"`), in `config/` order. |
-| `modeSettings(end, name, mixes)` | the settings for that mode at that end, e.g. `("source", "Slow")` → `{ sourceTechnique: "Operation", sourceLiquidType: "Slow" }`; with `mixes` `true`, the mode's mixing technique: `("source", "Slow", true)` → `{ sourceTechnique: "OperationMix", sourceLiquidType: "Slow" }`. `mixes` defaults to `false`. Throws if there's no such mode for that end, or `mixes` is `true` and the mode can't mix. |
-| `modeOf(end, settings)` | the name of the mode that a stage's `settings` use at `end`, matching either of its techniques, or `null` if none matches. |
+| `modeSettings(end, name, mixes)` | the settings for that mode at that end, e.g. `("source", "Slow")` → `{ sourceTechnique: "Transfer_Submerged_v1", sourceLiquidType: "Fluids", sourceAspirateSpeed: 50 }`; with `mixes` `true`, the mode's mixing technique: `("source", "Slow", true)` → `{ sourceTechnique: "Transfer_Submerged_Mix_v1", sourceLiquidType: "Fluids", sourceAspirateSpeed: 50 }`; at the destination the speed is `destinationDispenseSpeed`. `mixes` defaults to `false`. Throws if there's no such mode for that end, or `mixes` is `true` and the mode can't mix. |
+| `modeOf(end, settings)` | the name of the mode that a stage's `settings` use at `end`, matching either of its techniques, its liquid type and its speed, or `null` if none matches. |
+| `fromGpV1Settings(settings)` | settings saved for GP_v1 translated to the eight-setting form (section 3, "Plans made for GP_v1"); anything else returned unchanged. Never throws. |
+| `GP_V1_NAMES` | (a constant) the table of GP_v1 technique and liquid type pairs and what each stands for (section 3, "Plans made for GP_v1"). |
 
 **Stages**
 | Function | Returns |
@@ -2530,12 +2626,12 @@ nothing: the plan given is never touched. Messages from the shared modules (`ope
 | `probesFor`: not a whole number from 1 to 8 | `The number of probes must be a whole number from 1 to 8, but got 9.` |
 | `modeSettings`: no such mode for that end | `"Non-Contact" isn't a pipetting mode for the source. The modes for the source are "Fast", "Medium", "Slow".` |
 | `modeSettings`: `mixes` is `true` and the mode can't mix | `Non-Contact can't mix, so it can't be used at the destination while the destination mixes. Turn the destination's mixing off first.` |
-| `changeStageSettings`: an end mixes, but its technique is its mode's non-mixing one | `The source mixes, so its technique must be "OperationMix" (Medium's technique for mixing), but it's "Operation".` |
-| `changeStageSettings`: an end doesn't mix, but its technique is its mode's mixing one | `The destination doesn't mix, so its technique must be "Operation" (Medium's technique without mixing), but it's "OperationMix".` |
+| `changeStageSettings`: an end mixes, but its technique is its mode's non-mixing one | `The source mixes, so its technique must be "Transfer_Submerged_Mix_v1" (Medium's technique for mixing), but it's "Transfer_Submerged_v1".` |
+| `changeStageSettings`: an end doesn't mix, but its technique is its mode's mixing one | `The destination doesn't mix, so its technique must be "Transfer_Submerged_v1" (Medium's technique without mixing), but it's "Transfer_Submerged_Mix_v1".` |
 | `changeStageSettings`: an end mixes with a mode that can't mix | `The destination mixes, but Non-Contact can't mix. Turn the destination's mixing off, or choose another mode.` |
 | `setStageMix`: `id` isn't a stage | `There's no stage "9" in the plan.` |
 | `setStageMix`: `end` isn't `"source"` or `"destination"` | `The end must be "source" or "destination", but got "middle".` |
-| `setStageMix`: the end isn't one of the modes | `The source's technique and liquid type aren't one of the pipetting modes, so its mixing can't be switched. Choose a mode for it first.` |
+| `setStageMix`: the end isn't one of the modes | `The source's technique, liquid type and speed aren't one of the pipetting modes, so its mixing can't be switched. Choose a mode for it first.` |
 | `setStageMix`: switching mixing on with a mode that can't mix | `Non-Contact can't mix. Choose another mode for the destination first.` |
 | `addStage`: `beforeId` isn't a stage or `null` | `There's no stage "9" to add a stage before.` |
 | `addStageWithNewTips`, `addMixStepWithNewTips`: `beforeId` isn't a stage or `null` | as `addStage` (or `addMixStep`): `There's no stage "9" to add a stage before.` |
@@ -2551,7 +2647,8 @@ nothing: the plan given is never touched. Messages from the shared modules (`ope
 | `unmixWell`: the mix step doesn't mix that well | `Stage 2, “Mix plate”, doesn't mix Plate1 A2.` |
 | `mixWells`: `wells` isn't a list of wells | `The wells to mix must be a list of wells, like [{ labware: "Plate1", well: "A1" }], but got null.` |
 | `unmixWell`: `well` isn't a well | `The well to stop mixing must be a well, like { labware: "Plate1", well: "A1" }, but got undefined.` |
-| `changeStageSettings`: `MIX_STEP_MODE`'s technique at one end only | `"MixOnly2" only mixes, so it's used at both ends of a mix step or at neither.` (naming `MIX_STEP_MODE`'s technique) |
+| `changeStageSettings`: `MIX_STEP_MODE`'s technique at one end only | `"Mix_Only_v1" only mixes, so it's used at both ends of a mix step or at neither.` (naming `MIX_STEP_MODE`'s technique) |
+| `changeStageSettings`: a mix step with a speed (2026-12-15) | `A mix step's technique has its own speeds, so its source aspirate speed must be null, but it's 150.` (or `destination dispense speed`; the source is checked first) |
 | `changeStageSettings`: a mix step with a source mix | `A mix step mixes after dispensing only, so it can't have a source mix.` |
 | `changeStageSettings`: a mix step without a destination mix | `A mix step needs a destination mix: that's what it does.` |
 | `changeStageSettings`: a stage with transfers changing kind | `Stage 2, “Drugs”, has transfers, so it can't become a mix step.` (or `Stage 2, “Mix plate”, has mixed wells, so it can't become a transfer stage.`) |
@@ -2901,12 +2998,18 @@ order of checks.
 
 **Configuration**
 - `config/pipetting-modes.js`: each mode's properties are exactly `name`, `technique`,
-  `mixingTechnique`, `liquidType`, `ends`, `touchesLiquid`; `touchesLiquid` a boolean, `true`
+  `mixingTechnique`, `liquidType`, `speed`, `ends`, `touchesLiquid`; `speed` a number above 0
+  (2026-12-15); `touchesLiquid` a boolean, `true`
   for every mode whose `ends` include `"source"`, and a mode with `false` has `mixingTechnique`
   `null`; names valid and unique; `mixingTechnique` a valid name
   other than `technique`, or `null`; liquid types follow Biomek's rule; `ends` valid; for each end,
-  no technique-and-liquid-type pair repeated among its modes' techniques and mixing techniques; each
-  end has at least one mode; `DEFAULT_PIPETTING_MODE` names a mode usable at both ends.
+  no technique, liquid type and speed repeated together among its modes' techniques and mixing
+  techniques (so two modes may share a technique and liquid type if their speeds differ, as Slow,
+  Medium and Fast do); each end has at least one mode; `DEFAULT_PIPETTING_MODE` names a mode usable
+  at both ends. **The names Biomek must find** (2026-12-15, item 36): the test of this file also
+  checks that none of its techniques, mixing techniques or liquid types is one of `GP_V1_NAMES`'
+  techniques or liquid types, since Biomek's GP_v2 project no longer has them (a file holding one
+  would write files GP_v2 refuses).
 - `config/tip-types.js`: a non-empty list of valid names, none repeated; `DEFAULT_PROBE_COUNT` a
   whole number from 1 to 8.
 - `config/mixing.js`: `DEFAULT_MIX` is accepted by the stage list as a mix (a stage given it at
@@ -2914,8 +3017,9 @@ order of checks.
   changed.
 
 **Plans and modes**
-- `defaultSettings()` gives `DEFAULT_PIPETTING_MODE`'s technique and liquid type at both ends,
-  `sourceMix` and `destinationMix` `null`, and nothing else (no probes).
+- `defaultSettings()` gives `DEFAULT_PIPETTING_MODE`'s technique and liquid type at both ends, its
+  speed as `sourceAspirateSpeed` and `destinationDispenseSpeed`, `sourceMix` and `destinationMix`
+  `null`, and nothing else (no probes).
 - `emptyPlan()` gives one stage named `NEW_STAGE_NAME` with default settings, `START` tips of the
   first tip type on the first `DEFAULT_PROBE_COUNT` probes (`[1, 2, 3, 4]`), an experiment name of `""`, no
   well labels (`{}`), no randomizations (`[]`), and nothing else; its `stageId` is
@@ -2927,6 +3031,36 @@ order of checks.
 - `modeSettings` and `modeOf` round-trip every mode at every end it allows, with `mixes` `false`
   and, for a mode that can mix, `true`; a mode not allowed at an end throws; `mixes` `true` with
   Non-Contact throws; settings matching no mode give `null`.
+- **The speed is part of the mode** (2026-12-15): `modeSettings("source", m)` holds
+  `sourceAspirateSpeed` equal to mode `m`'s `speed`, and at the destination
+  `destinationDispenseSpeed`, for every mode and end (from `config/`); a mode's settings at an end
+  with the speed changed to one no mode at that end has (e.g. the largest mode speed plus 1), or to
+  `null`, give `modeOf` `null`; with the speed of another mode sharing the technique and liquid type
+  (the Slow mode's settings given the Fast mode's speed, found from `config/`, when both exist), give
+  that other mode.
+
+**Plans made for GP_v1** (2026-12-15, section 3)
+Each expectation is worked out from `config/` (`modeSettings`, `MIX_STEP_MODE`), never typed out,
+so the tests follow `config/` (CLAUDE.md, "Testing").
+- `GP_V1_NAMES` holds exactly the eight pairs of section 3, each standing for what the table says.
+- `fromGpV1Settings` translates, at each end, each of the table's pairs: `Operation` with `Slow`,
+  `Medium` and `Fast` to that mode's settings without mixing; `OperationMix` with each to its mixing
+  settings; `NonContact` with `Medium` at the destination to Non-Contact's; `MixOnly2` with `Medium`
+  to `MIX_STEP_MODE`'s technique and liquid type with a `null` speed. Both ends are translated
+  independently (a source pair and a different destination pair in one call).
+- It keeps `sourceMix` and `destinationMix` exactly (a mix object equal to the one given, and
+  `null`), and returns exactly the eight settings, in the stage list's order.
+- A pair not in the table (`Aspirate_Slow` with `Cells`), `NonContact` with `Medium` at the source,
+  `Operation` with `Fluids`, and a technique that isn't text keep their technique and liquid type,
+  with a `null` speed.
+- Settings that are `null`, `5`, a list, settings missing `sourceLiquidType`, and settings already
+  holding `sourceAspirateSpeed` are returned unchanged (the same value).
+- It changes nothing it's given (the settings object and its mixes are as they were).
+- The translated settings of each table pair, used as a stage's settings with mixes that match
+  (`OperationMix` with a mix, `Operation` without, `MixOnly2` as a mix step's), are accepted by
+  `changeStageSettings`; and `modeOf` gives the mode the table names.
+- **A plan that broke the mixing rule still breaks it:** `Operation` with `Medium` and a source mix,
+  translated, is refused by `changeStageSettings` with the mixing rule's message.
 
 **Stages and stage order**
 - After every kind of edit, the stage order holds every stage exactly once, and the operation
@@ -2937,7 +3071,8 @@ order of checks.
   and a `destinationMix` gives a stage with the same mixes, techniques and liquid types.
 
 **Mix steps**
-- `addMixStep` gives a stage called `NEW_MIX_STEP_NAME`, with `isMixStep` `true`; with no other mix
+- `addMixStep` gives a stage called `NEW_MIX_STEP_NAME`, with `isMixStep` `true` and both speeds
+  `null` (2026-12-15); with no other mix
   step, the default mix step settings (built from `MIX_STEP_MODE` and `DEFAULT_MIX`, not from fixed
   values: CLAUDE.md, "Tests follow `config/`"); with one before it whose `destinationMix` differs,
   that mix; with none before it but one after, that one's.
@@ -2953,7 +3088,8 @@ order of checks.
 - `mixWells` refuses `null`, a single well (not in a list) and a list holding `5`; `unmixWell`
   refuses `undefined` and `"A1"`; each with its message, never a crash.
 - `changeStageSettings` refuses each mix step row of section 5: `MIX_STEP_MODE`'s technique at the
-  destination only; a mix step with a source mix; one without a destination mix; a stage holding a
+  destination only; a mix step with a `sourceAspirateSpeed` (e.g. `150`), and one with only a
+  `destinationDispenseSpeed`, each naming its setting (2026-12-15); a mix step with a source mix; one without a destination mix; a stage holding a
   transfer between two wells given `MIX_STEP_MODE` settings; a mix step holding mixed wells given a
   pipetting mode's settings. It accepts either change of kind for a stage without transfers.
 - A plan file whose mix step has a source mix, or no destination mix, is refused with `stage N: `
@@ -3031,17 +3167,21 @@ order of checks.
 
 **Mixing**
 - `setStageMix` on a Medium source with `{ share: 90, times: 3, speed: 400 }` gives `sourceMix`
-  that mix and `sourceTechnique` `"OperationMix"`, keeping `sourceLiquidType` and the destination's
-  settings; `setStageMix` with `null` gives `sourceMix` `null` and `sourceTechnique` `"Operation"`.
-  The same at the destination.
-- `setStageMix` with a different mix on an end that already mixes changes the mix and keeps
-  `"OperationMix"`.
+  that mix and `sourceTechnique` Medium's `mixingTechnique`, keeping `sourceLiquidType`,
+  `sourceAspirateSpeed` and the destination's settings; `setStageMix` with `null` gives `sourceMix`
+  `null` and `sourceTechnique` Medium's `technique`. The same at the destination, keeping
+  `destinationDispenseSpeed`. (Names from `config/`, 2026-12-15; until then the tests named
+  `"OperationMix"` and `"Operation"`.)
+- `setStageMix` with a different mix on an end that already mixes changes the mix and keeps the
+  mixing technique.
 - `setStageMix` refuses: a stage that isn't in the plan; an end `"middle"`; an end whose technique
-  and liquid type aren't a mode's; switching on at a Non-Contact destination; a mix the stage list
+  and liquid type aren't a mode's; an end with a mode's technique and liquid type but a speed no mode
+  has (2026-12-15); switching on at a Non-Contact destination; a mix the stage list
   refuses (its message, e.g. a share of `0`). Each leaves the plan unchanged.
-- `changeStageSettings` refuses a mix with `"Operation"`, no mix with `"OperationMix"`, and a mix
-  at a Non-Contact destination, each with its message; it accepts any mixing at an end whose
-  technique and liquid type aren't a mode's.
+- `changeStageSettings` refuses a mix with a mode's `technique`, no mix with its `mixingTechnique`,
+  and a mix at a Non-Contact destination, each with its message; it accepts any mixing at an end
+  whose technique, liquid type and speed aren't a mode's (including a mode's mixing technique and
+  liquid type with no mix and a speed no mode has).
 - `addStage` after a stage that mixes gives a stage that passes the check (it copies matching
   settings).
 - `setStageMix` giving the mix the end already has (equal values, or `null` on an end that doesn't
@@ -3604,16 +3744,37 @@ four sources are needed.
   - `randomized-plan-v9.json`, opened with `planFromText`, then `writeRunFiles(plan, new
     Date(2026, 10, 5, 9, 30, 0))`, gives exactly the files in `biomek-files-before/`: the same
     names, in the same order (`Setup.csv`, `Stages.csv`, `Stage01_A.csv` to `Stage06_A.csv`), and
-    each file's text equal character for character (line endings included) to the fixture file's.
+    each file's text equal character for character (line endings included) to the fixture file's,
+    **except that `Stages.csv` is compared with the fixture's `Stages.csv` as GP_v2 names it**
+    (2026-12-15, item 36; Andy chose this over editing or regenerating the fixture):
+    - **The expected `Stages.csv`** is made in the test from the fixture's, line by line, keeping
+      its CRLF line endings: the header line gets `,SrcAspSpeed,DestDispSpeed` added at its end;
+      each tip-change line (`NewTip` `1`) gets `,,` added; each transfer line (`NewTip` `0`) has its
+      fields `SrcTechnique` and `DestTechnique` (`Operation` in the fixture) replaced by the Medium
+      mode's `technique`, its `SrcLiquidType` and `DestLiquidType` (`Medium`) by the Medium mode's
+      `liquidType`, and the Medium mode's `speed` added twice at its end, written as the file writer
+      writes numbers (`file-writer.md`, "How values are written"). The Medium mode's values are read
+      from `config/pipetting-modes.js` (CLAUDE.md, "Tests follow `config/`"), not typed out. The
+      fields are found by the header's column names, not by position. The test also checks that
+      every transfer line of the fixture holds `Operation` and `Medium` in those four fields before
+      replacing them, so a fixture that held anything else fails loudly rather than being compared
+      wrongly. (A field holding a comma is quoted in the fixture, e.g. `"1,2,3,4"`; the test splits
+      lines as CSV, RFC 4180, and writes them back the same way.)
+    - **Test first:** the build commits this changed test on its own, before any change to the
+      code, and shows in the commit message (or the pull request's Build section) that it fails
+      against the code at that commit, which still writes `Operation`; then changes the code until
+      it passes (Andy, 2026-12-15). The fixture's files are never edited.
   - The same after Update with nothing changed: the opened plan's randomization `r1` isn't out of
-    date, and after `runRandomization(plan, "r1")` the files are again exactly the fixture's.
+    date, and after `runRandomization(plan, "r1")` the files are again exactly the fixture's (with
+    `Stages.csv` as GP_v2 names it, above).
   - **With two adjacent sources sharing:** the opened plan, `setRandomization` with Deep1 A2's
     `sharesTips` `true` (sharing Deep1 A1's tips), then `runRandomization`: in `Stages.csv`, the
     rows of the tip group holding Deep1 A1's and Deep1 A2's stages begin with exactly one
     tip-change row (`NewTip` `1`, with `TipType` and `LoadProbes` as in the fixture) followed by
     the two stages' transfer rows (`NewTip` `0`) with no tip-change row between them; there's one
     fewer row with `NewTip` `1` overall than in the fixture's `Stages.csv` (the column names are
-    `file-writer.md`'s, section 3, "`Stages.csv`, the stage worklist"); every transfer row and
+    `file-writer.md`'s, section 3, "`Stages.csv`, the stage worklist"); every transfer row (as the
+    expected `Stages.csv` above gives it, GP_v2's names and speeds) and
     every Transfer From File file is as in the fixture (the same wells to each source, since
     sharing changes no well's source).
 - **`sourceGroups`:** `[]` for no sources; `false, true, true, false, true` gives `[[0, 1, 2], [3,
@@ -4209,6 +4370,31 @@ and the standard mix from `DEFAULT_MIX` and `MIX_STEP_MODE` (CLAUDE.md, "Tests f
   all four containers (`A tip group, randomization, transfer table or mixing box can't go inside
   another tip group: …`);
   `emptyPlan()` has `mixingBoxes` `[]`, and the table of which parts each edit may change lists it.
+
+**Existing tests whose settings change** (2026-12-15, item 36; the specification changed, not the
+tests' purpose): tests that build settings by hand with six properties, or with GP_v1's names
+(`Operation`, `OperationMix`, `NonContact`, `MixOnly2`, `Slow`, `Medium` and `Fast` as liquid
+types), build them from `config/` instead (`modeSettings`, `defaultSettings`, `MIX_STEP_MODE`),
+with both speeds, so they no longer depend on names; a test that needs names no mode has (to check
+the stage list's form, or an end that isn't a mode) may still type them, with both speeds given.
+What each test checks doesn't change.
+
+**Copied items version 7** (2026-12-15, item 36)
+- `copyOf` writes version 7, with every stage's settings and a not-yet-run randomization's
+  `settings` in the eight-setting form; existing tests checking version 6 check 7, and a newer
+  version is now `8`.
+- A version 6 copy of a stage with `OperationMix` and `Slow` at the source (mixing) and `NonContact`
+  and `Medium` at the destination pastes as a stage with the Slow mode's mixing settings and
+  Non-Contact's (from `config/`), its mixes and transfers kept.
+- A version 6 copy of a mix step (`MixOnly2` and `Medium` at both ends) pastes as a mix step
+  (`isMixStep`), both speeds `null`.
+- A version 5 copy of a randomization that hasn't run, whose `settings` hold `Operation` and `Fast`
+  at both ends, pastes with the Fast mode's settings at both ends.
+- A version 6 copy whose stage's settings hold `sourceAspirateSpeed` (eight settings) is refused with
+  the form message, changing nothing; so is one whose randomization's `settings` hold
+  `destinationDispenseSpeed`.
+- A version 7 copy whose stage's settings have only six settings is refused with the stage list's
+  missing message (naming both speeds), prefixed `Can't paste: item 1: `.
 
 **The REPL** (`scripts/repl.js`): `mixingGroups`, `addMixingBox`, `updateMixingBox`,
 `mixingBoxDraft`, `mixedContentsOf` and `isMixingBoxOutOfDate` in the transfer designer's topic,

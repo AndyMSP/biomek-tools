@@ -12,6 +12,15 @@
 > module removes a stage's transfers with it; an ID can come back after undo. Still to review: the
 > wording. (The review point about an empty probes list, PR #37, moves with probes to the transfer
 > designer.)
+>
+> **Draft change (2026-12-15, GP_v2 speeds; roadmap item 36; ADR 0026):** a stage has **eight**
+> settings: two new ones, `sourceAspirateSpeed` and `destinationDispenseSpeed`, each `null` or a
+> number of µL/s above 0 (section 3), since in the GP_v2 Biomek project the lab's techniques take
+> their speeds from the stage worklist rather than from a liquid type. The four names stay, so a
+> liquid type can still be chosen (Andy, 2026-12-15). Sections 3 to 6. Settings with six
+> properties (the form before 2026-12-15) are refused as missing the two speeds; reading older plan
+> files is the plan file's job (`plan-file.md`). Written in the hands-off workflow; it becomes Final
+> once built and tested by Andy.
 
 ## 1. Purpose
 `stage-list.js` holds the stages of a **plan** (`docs/glossary.md`): each stage's ID, name and
@@ -68,6 +77,8 @@ Not in version 1 (see `docs/roadmap.md`):
     sourceLiquidType: "Cells",
     destinationTechnique: "Dispense_Clean",
     destinationLiquidType: "Cells",
+    sourceAspirateSpeed: 50,
+    destinationDispenseSpeed: null,
     sourceMix: { share: 90, times: 3, speed: 400 },
     destinationMix: null
   }
@@ -79,7 +90,7 @@ Not in version 1 (see `docs/roadmap.md`):
 - `id` is made by the list; code never chooses one (below).
 - `name` is chosen by the user: text that isn't blank and has no whitespace at the start or end.
   Two stages may have the same name (for example two "Seeding" stages).
-- `settings` is an object with exactly six properties. Any missing or extra property is rejected,
+- `settings` is an object with exactly eight properties. Any missing or extra property is rejected,
   so a typo such as `tiptype` is caught rather than stored. As in the operation list, only properties
   the object holds itself count.
 
@@ -89,8 +100,10 @@ Not in version 1 (see `docs/roadmap.md`):
 |---|---|---|
 | `sourceTechnique` | the Biomek technique for aspirating from the sources, by name, as in Biomek Software | a name (below) |
 | `sourceLiquidType` | the Biomek liquid type at the sources, by name | a name |
+| `sourceAspirateSpeed` | how fast the tips aspirate from the sources, in µL/s, or `null` for none given | `null` or a speed (below) |
 | `destinationTechnique` | the Biomek technique for dispensing into the destinations, by name | a name |
 | `destinationLiquidType` | the Biomek liquid type at the destinations, by name | a name |
+| `destinationDispenseSpeed` | how fast the tips dispense into the destinations, in µL/s, or `null` for none given | `null` or a speed (below) |
 | `sourceMix` | how the stage mixes its sources before aspirating, or `null` if it doesn't | `null` or a mix (below) |
 | `destinationMix` | how the stage mixes its destinations after dispensing, or `null` if it doesn't | `null` or a mix (below) |
 
@@ -101,6 +114,15 @@ Not in version 1 (see `docs/roadmap.md`):
   File sets them separately, in its source configuration and its destination configuration
   (B56358AF, 22-13 and 22-14). A stage may, for example, aspirate slowly and dispense above the
   liquid so the tip stays clean.
+- **A speed** (new 2026-12-15; ADR 0026) is a number of µL/s above 0, like a mix's `speed`. There's
+  no upper limit here, as there's none on a mix's speed: Biomek's limits for a worklist speed aren't
+  known (`biomek.md`, "Not yet known"). `null` means the stage gives no speed for that end: the file
+  writer then leaves that end's speed column empty (`file-writer.md`), which is right for a
+  technique whose speeds don't come from the worklist, such as a mix step's. Which speed goes with
+  which technique is the caller's choice (the transfer designer's pipetting modes); this module only
+  checks the form. Each end has one speed because Transfer From File aspirates with the source's
+  technique and dispenses with the destination's (B56358AF, 22-13 and 22-14), so the source's
+  dispense speed and the destination's aspirate speed are never used.
 - **A mix** (`docs/glossary.md`, "Mix") is an object with exactly three properties, as only
   properties the object holds itself count (as for settings):
   - `share`: the share of the well's volume to mix, a percentage: a number above 0 and at most 100;
@@ -179,8 +201,8 @@ stages = added.stageList;
 added.id;                                   // "1"
 
 stages = stages.rename("1", "Seeding, part 1");
-stages = stages.changeSettings("1", { ...seedingSettings, sourceLiquidType: "Medium" });
-stages.get("1").settings.sourceLiquidType;  // "Medium"
+stages = stages.changeSettings("1", { ...seedingSettings, sourceAspirateSpeed: 250 });
+stages.get("1").settings.sourceAspirateSpeed;  // 250
 stages = stages.remove("1");
 stages.has("1");                            // false
 ```
@@ -194,10 +216,11 @@ message says what is wrong and how to fix it. Values are shown with `describeVal
 |---|---|
 | `id` isn't in the list (any type of value) | `There's no stage "9" in the stage list.` |
 | `name` not text, blank, or with whitespace at the start or end | `checkName`'s three messages, naming `stage name`: `The stage name must be text, but got 5.` |
-| `settings` isn't an object (including `null` and lists) | `A stage's settings must be an object with sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix, but got null.` |
-| A setting is missing | `A stage's settings need sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix, but are missing "destinationLiquidType".` With several, all are listed in that order. |
-| Extra settings | `A stage's settings can only have sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix, but also got "probes".` With several, all are listed in the order they appear. |
+| `settings` isn't an object (including `null` and lists) | `A stage's settings must be an object with sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but got null.` |
+| A setting is missing | `A stage's settings need sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but are missing "destinationLiquidType".` With several, all are listed in that order. |
+| Extra settings | `A stage's settings can only have sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but also got "probes".` With several, all are listed in the order they appear. |
 | A name setting not text, blank, or with whitespace at the start or end | `checkName`'s three messages, naming the setting in words: `source technique`, `source liquid type`, `destination technique`, `destination liquid type`. E.g. `The source technique " Aspirate_Slow" has spaces at the start or end. Remove them.` |
+| A speed setting is neither `null` nor a number above 0 (including `NaN`, `Infinity` and text) | `The source aspirate speed must be null (none given) or a number of µL/s above 0, but got 0.` (or `destination dispense speed`) |
 | A mix setting is neither `null` nor an object (including lists) | `The source mix must be null (no mixing) or an object with share, times and speed, but got 5.` (or `destination mix`) |
 | A mix is missing a property | `The source mix needs share, times and speed, but is missing "speed".` With several, all are listed in that order. |
 | A mix has an extra property | `The source mix can only have share, times and speed, but also got "volume".` With several, all are listed in the order they appear. |
@@ -232,6 +255,11 @@ Each becomes at least one unit test in `stage-list.test.js`, inside `describe("s
   and `{ share: 100, times: 1, speed: 0.5 }`.
 - A mix's properties may come in any order.
 
+**Speeds** (2026-12-15)
+- `sourceAspirateSpeed` and `destinationDispenseSpeed` `null` are accepted; so are `50`, `150.5`
+  and `0.1`, and a large number such as `5000` (no upper limit).
+- A stage's speeds are stored as given, and come back from `get` and `listStages()`.
+
 **Renaming, changing, removing, looking up**
 - `rename` changes only the name; ID and settings are unchanged; the original list is unchanged.
 - `changeSettings` replaces all the settings; ID and name are unchanged; the original list is
@@ -262,6 +290,10 @@ Each becomes at least one unit test in `stage-list.test.js`, inside `describe("s
   both mixes.
 - Settings without `sourceMix` and `destinationMix` (the form before 2026-10-30) give the missing
   error, naming both.
+- Settings with six properties, without `sourceAspirateSpeed` and `destinationDispenseSpeed` (the
+  form before 2026-12-15), give the missing error, naming both, in that order.
+- `sourceAspirateSpeed` `0`, `-1`, `"150"`, `NaN`, `Infinity`, `[]` and `{}` give the speed error;
+  `destinationDispenseSpeed` `0` names `destination dispense speed`.
 - Settings with an extra `tiptype` give the extra-setting error, and so do settings with a
   `sourceLabwareType`.
 - Settings in the earlier form, with `tipType` and `changeTipsFirst`, give the extra-setting error,
@@ -278,4 +310,5 @@ Each becomes at least one unit test in `stage-list.test.js`, inside `describe("s
 - `times` `0`, `2.5`, `-1` and `"3"` give the times error.
 - `speed` `0`, `-1` and `"400"` give the speed error.
 - Checks run in order: `rename("9", "")` reports the missing stage; settings with a bad source technique
-  and a bad destination liquid type report the source technique.
+  and a bad destination liquid type report the source technique; settings with a bad source aspirate
+  speed and a bad destination technique report the speed (the settings table's order).
