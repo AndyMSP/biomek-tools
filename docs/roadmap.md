@@ -591,7 +591,14 @@ Last updated: 2026-11-30
   version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
   `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
   (`possible-contamination.md`); the trash's copied items version (`trash.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
-  GP_v2"; glossary "Pipetting mode".
+  GP_v2"; glossary "Pipetting mode". **Built (#160, 2026-12-15)**: code, tests and REPL of the
+  stage list, the transfer designer (`fromGpV1Settings`, copied items version 7), plan files
+  (version 15, versions 1 to 14 translated), the file writer (19 columns) and both config files;
+  the regression test committed failing first (83bb3a1); from the build's review, a `__proto__`
+  setting in a damaged old file is still refused, and a mode that can't mix is never translated to
+  mixing; the specifications and the build each reviewed by a separate agent, and checked in
+  headless Chrome (an old plan opens with its modes; the walk-throughs pass). Still to check by
+  Andy, then a simulation run on GP_v2.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1605,6 +1612,12 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
+  `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
+  helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:
+  export the list from `stage-list.js` and use it everywhere. Left for now to keep #160 to its topic.
+- **Shared test helpers sit in `tests/fixtures/`** (2026-12-15, #160): `gp-v1-settings.js` is
+  helper code, not fixture data. A `tests/helpers/` folder would describe it better.
 Shortcuts taken knowingly, each with what doing it properly would mean.
 - **No keyboard way to take something out of the trash** (2026-11-11, item 32): an entry can only
   be dragged out with the mouse, so someone who can't use one can't get anything back except by
