@@ -7,7 +7,10 @@
 // Settings are checked for form only, not against config/. Tips and probes aren't stage settings:
 // tip changes are the plan's own entries, between stages, and each chooses its probes (ADR 0007,
 // "Tip changes"). Each stage also holds how it mixes at each end, or null if it doesn't (ADR 0007,
-// "Mixing"); this module checks a mix's form only, not whether the technique can mix.
+// "Mixing"); this module checks a mix's form only, not whether the technique can mix. Since
+// 2026-12-15 (ADR 0026) each stage also holds an aspirate speed at the sources and a dispense speed
+// at the destinations, or null for none given, since GP_v2's techniques read their speeds from the
+// stage worklist; which speed suits which technique is the caller's choice.
 // Specification: stage-list.md.
 
 import { describeValue } from "../error-messages/error-messages.js";
@@ -19,13 +22,15 @@ import {
   checkName,
 } from "../input-checks/input-checks.js";
 
-// The six settings every stage has, in the order of the settings table (stage-list.md, section 3),
+// The eight settings every stage has, in the order of the settings table (stage-list.md, section 3),
 // which is also the order they're checked in.
 const SETTING_NAMES = [
   "sourceTechnique",
   "sourceLiquidType",
+  "sourceAspirateSpeed",
   "destinationTechnique",
   "destinationLiquidType",
+  "destinationDispenseSpeed",
   "sourceMix",
   "destinationMix",
 ];
@@ -33,7 +38,7 @@ const SETTING_NAMES = [
 // The settings as the error messages list them. Kept in one place so the three messages that use it
 // can't drift apart.
 const SETTING_NAMES_TEXT =
-  "sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix";
+  "sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix";
 
 // The three properties every mix has, in the order they're checked in (stage-list.md, section 5).
 const MIX_PROPERTY_NAMES = ["share", "times", "speed"];
@@ -73,7 +78,7 @@ export class StageList {
   }
 
   // Returns a new list in which a copy of `settings` replaces all of stage `id`'s settings; its ID
-  // and name are unchanged, e.g. stages = stages.changeSettings("1", { …, sourceLiquidType: "Medium" }).
+  // and name are unchanged, e.g. stages = stages.changeSettings("1", { …, sourceAspirateSpeed: 250 }).
   changeSettings(id, settings) {
     const position = this.#positionOf(id);
     checkSettings(settings);
@@ -140,10 +145,11 @@ export class StageList {
 
 // --- Helpers used only inside this module ---
 
-// Throws if `settings` isn't an object with exactly the six settings: four names and two mixes, e.g.
-// { sourceTechnique: "Aspirate_Slow", sourceLiquidType: "Cells",
+// Throws if `settings` isn't an object with exactly the eight settings: four names, two speeds and
+// two mixes, e.g.
+// { sourceTechnique: "Aspirate_Slow", sourceLiquidType: "Cells", sourceAspirateSpeed: 50,
 //   destinationTechnique: "Dispense_Clean", destinationLiquidType: "Cells",
-//   sourceMix: { share: 90, times: 3, speed: 400 }, destinationMix: null }.
+//   destinationDispenseSpeed: null, sourceMix: { share: 90, times: 3, speed: 400 }, destinationMix: null }.
 // The checks run in the order of the spec's error table, and the first problem found is reported.
 // Settings still giving `probes`, as every stage did before 2026-10-30, are refused as an extra
 // setting: probes belong to tip changes now (stage-list.md, section 3).
@@ -167,10 +173,25 @@ function checkSettings(settings) {
   }
   checkName(settings.sourceTechnique, "source technique");
   checkName(settings.sourceLiquidType, "source liquid type");
+  checkSpeed(settings.sourceAspirateSpeed, "source aspirate speed");
   checkName(settings.destinationTechnique, "destination technique");
   checkName(settings.destinationLiquidType, "destination liquid type");
+  checkSpeed(settings.destinationDispenseSpeed, "destination dispense speed");
   checkMix(settings.sourceMix, "source mix");
   checkMix(settings.destinationMix, "destination mix");
+}
+
+// Throws if `speed` isn't null (none given) or a number of µL/s above 0. There's no upper limit,
+// since Biomek's limit for a worklist speed isn't known (stage-list.md, section 3). `subject` names
+// the setting for the message, e.g. checkSpeed(0, "source aspirate speed") throws
+// "The source aspirate speed must be null (none given) or a number of µL/s above 0, but got 0."
+function checkSpeed(speed, subject) {
+  // Number.isFinite is false for text, NaN and Infinity.
+  if (speed !== null && (!Number.isFinite(speed) || speed <= 0)) {
+    throw new Error(
+      `The ${subject} must be null (none given) or a number of µL/s above 0, but got ${describeValue(speed)}.`,
+    );
+  }
 }
 
 // Throws if `mix` isn't null (no mixing) or an object with exactly share, times and speed, each in
@@ -221,13 +242,15 @@ function checkMix(mix, subject) {
 
 // Returns a frozen copy of valid `settings`. Copying means changing the object given to add() later
 // doesn't change the list; freezing (Object.freeze) means changing what get() returns throws a
-// TypeError. Only the six settings are copied, by name, and each mix is copied too.
+// TypeError. Only the eight settings are copied, by name, and each mix is copied too.
 function copySettings(settings) {
   return Object.freeze({
     sourceTechnique: settings.sourceTechnique,
     sourceLiquidType: settings.sourceLiquidType,
+    sourceAspirateSpeed: settings.sourceAspirateSpeed,
     destinationTechnique: settings.destinationTechnique,
     destinationLiquidType: settings.destinationLiquidType,
+    destinationDispenseSpeed: settings.destinationDispenseSpeed,
     sourceMix: copyMix(settings.sourceMix),
     destinationMix: copyMix(settings.destinationMix),
   });

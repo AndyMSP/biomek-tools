@@ -20,9 +20,13 @@ import {
   MIX_STEP_MODE,
   MIX_STEP_VOLUME,
 } from "../../../config/mixing.js";
+import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
 import {
   START,
+  defaultSettings,
+  modeSettings,
+  changeStageSettings,
   emptyPlan,
   setExperimentName,
   addStage,
@@ -74,7 +78,12 @@ const STAGE_COLUMNS = [
   "DestMixVolume",
   "DestMixTimes",
   "DestMixSpeed",
+  "SrcAspSpeed",
+  "DestDispSpeed",
 ];
+
+// The default pipetting mode, as config/pipetting-modes.js gives it: the mode a new plan's stages use.
+const DEFAULT_MODE = PIPETTING_MODES.find((mode) => mode.name === DEFAULT_PIPETTING_MODE);
 
 // The one component the tests put in wells.
 const MEDIA = "Media";
@@ -377,10 +386,14 @@ describe("file-writer", () => {
 
   // --- Stages.csv ---
 
-  test("Stages.csv's header is ADR 0007's 17 columns, in order", () => {
+  test("Stages.csv's header is ADR 0007's 19 columns, in order", () => {
     const stages = fileNamed(write(withTransfersIn(planWithStages(1), ["1"])), "Stages.csv");
     assert.deepEqual(fieldsOf(linesOf(stages)[0]), STAGE_COLUMNS);
-    assert.equal(STAGE_COLUMNS.length, 17);
+    assert.equal(STAGE_COLUMNS.length, 19);
+    assert.equal(
+      linesOf(stages)[0],
+      "NewTip,TipType,LoadProbes,TransferFile,Probes,SrcTechnique,SrcLiquidType,DestTechnique,DestLiquidType,SrcLabwareType,DestLabwareType,SrcMixVolume,SrcMixTimes,SrcMixSpeed,DestMixVolume,DestMixTimes,DestMixSpeed,SrcAspSpeed,DestDispSpeed",
+    );
   });
 
   test("one stage with one substage gives a tip-change row and a transfer row", () => {
@@ -389,8 +402,8 @@ describe("file-writer", () => {
     const stages = fileNamed(write(plan), "Stages.csv");
     const lines = linesOf(stages);
     assert.equal(lines.length, 3);
-    // As the specification's example shows it: three fields, then 14 empty ones.
-    assert.equal(lines[1], `1,${TIP_TYPES[0]},"1,2,3,4"${",".repeat(14)}`);
+    // As the specification's example shows it: three fields, then 16 empty ones.
+    assert.equal(lines[1], `1,${TIP_TYPES[0]},"1,2,3,4"${",".repeat(16)}`);
     assert.deepEqual(fieldsOf(lines[2]), [
       "0",
       TIP_TYPES[0],
@@ -404,6 +417,8 @@ describe("file-writer", () => {
       RESERVOIR.labwareType,
       PLATE.labwareType,
       ...Array(6).fill(""),
+      String(settings.sourceAspirateSpeed),
+      String(settings.destinationDispenseSpeed),
     ]);
   });
 
@@ -414,8 +429,8 @@ describe("file-writer", () => {
     assert.deepEqual(mixFieldsOf(row, "Src"), [String(volume), "3", "400"]);
     assert.deepEqual(mixFieldsOf(row, "Dest"), ["", "", ""]);
     assert.equal(row.SrcTechnique, plan.stageList.get("1").settings.sourceTechnique);
-    assert.equal(row.SrcTechnique, "OperationMix");
-    assert.equal(row.DestTechnique, "Operation");
+    assert.equal(row.SrcTechnique, DEFAULT_MODE.mixingTechnique);
+    assert.equal(row.DestTechnique, DEFAULT_MODE.technique);
   });
 
   test("mixing at the destination only fills the DestMix columns, and leaves the SrcMix columns empty", () => {
@@ -424,8 +439,8 @@ describe("file-writer", () => {
     const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
     assert.deepEqual(mixFieldsOf(row, "Src"), ["", "", ""]);
     assert.deepEqual(mixFieldsOf(row, "Dest"), ["45", "3", "400"]);
-    assert.equal(row.DestTechnique, "OperationMix");
-    assert.equal(row.SrcTechnique, "Operation");
+    assert.equal(row.DestTechnique, DEFAULT_MODE.mixingTechnique);
+    assert.equal(row.SrcTechnique, DEFAULT_MODE.technique);
   });
 
   test("mixing at both ends fills all six mix columns", () => {
@@ -480,6 +495,7 @@ describe("file-writer", () => {
       String(DEFAULT_MIX.times),
       String(DEFAULT_MIX.speed),
     ]);
+    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], ["", ""]);
     assert.deepEqual(linesOf(fileNamed(result, "Stage02_A.csv")), [
       "SourceLabware,SourceWell,DestLabware,DestWell,Volume",
       `${PLATE.name},A1,${PLATE.name},A1,${volumeText(MIX_STEP_VOLUME)}`,
@@ -494,13 +510,54 @@ describe("file-writer", () => {
     assert.deepEqual(mixFieldsOf(row, "Dest"), ["89.9", "3", "150.5"]);
   });
 
+  test("speeds: a stage with defaultSettings() writes the default mode's speed in both speed columns", () => {
+    const plan = withTransfersIn(planWithStages(1), ["1"]);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    const settings = defaultSettings();
+    assert.deepEqual(
+      [row.SrcAspSpeed, row.DestDispSpeed],
+      [String(settings.sourceAspirateSpeed), String(settings.destinationDispenseSpeed)],
+    );
+    assert.equal(row.SrcAspSpeed, String(DEFAULT_MODE.speed));
+  });
+
+  test("speeds: Slow at the source and Non-Contact at the destination write each mode's speed in its column", () => {
+    const settings = {
+      ...defaultSettings(),
+      ...modeSettings("source", "Slow"),
+      ...modeSettings("destination", "Non-Contact"),
+    };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
+    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
+  });
+
+  test("speeds: 150.5 and 0.125 are written 150.5 and 0.125; 0.0004 is rounded to 0", () => {
+    const base = withTransfersIn(planWithStages(1), ["1"]);
+    const speedsOf = (sourceAspirateSpeed, destinationDispenseSpeed) => {
+      const settings = { ...defaultSettings(), sourceAspirateSpeed, destinationDispenseSpeed };
+      const [, row] = rowsOf(fileNamed(write(changeStageSettings(base, "1", settings)), "Stages.csv"));
+      return [row.SrcAspSpeed, row.DestDispSpeed];
+    };
+    assert.deepEqual(speedsOf(150.5, 0.125), ["150.5", "0.125"]);
+    assert.deepEqual(speedsOf(0.0004, 150), ["0", "150"]);
+  });
+
+  test("speeds: a null speed at one end (an end that isn't a mode) leaves that column empty and fills the other", () => {
+    const base = withTransfersIn(planWithStages(1), ["1"]);
+    const settings = { ...defaultSettings(), sourceAspirateSpeed: null };
+    const [, row] = rowsOf(fileNamed(write(changeStageSettings(base, "1", settings)), "Stages.csv"));
+    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], ["", String(DEFAULT_MODE.speed)]);
+  });
+
   test("probes with a comma are quoted; a single probe isn't", () => {
     const base = withTransfersIn(planWithStages(1), ["1"]);
     const twoProbes = linesOf(fileNamed(write(setTipProbes(base, START, [1, 2])), "Stages.csv"));
-    assert.equal(twoProbes[1], `1,${TIP_TYPES[0]},"1,2"${",".repeat(14)}`);
+    assert.equal(twoProbes[1], `1,${TIP_TYPES[0]},"1,2"${",".repeat(16)}`);
     assert.ok(twoProbes[2].includes('.csv,"1,2",'), twoProbes[2]);
     const oneProbe = linesOf(fileNamed(write(setTipProbes(base, START, [1])), "Stages.csv"));
-    assert.equal(oneProbe[1], `1,${TIP_TYPES[0]},1${",".repeat(14)}`);
+    assert.equal(oneProbe[1], `1,${TIP_TYPES[0]},1${",".repeat(16)}`);
     assert.ok(oneProbe[2].includes(".csv,1,"), oneProbe[2]);
   });
 

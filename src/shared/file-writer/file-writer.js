@@ -28,7 +28,9 @@ const SETUP_FILE_NAME = "Setup.csv";
 const STAGES_FILE_NAME = "Stages.csv";
 
 // The stage worklist's columns, in order (ADR 0007, "The files that drive each run"). They are an
-// interface with the method as built: the method reads each by name.
+// interface with the method as built: the method reads each by name. SrcAspSpeed and DestDispSpeed
+// were added last on 2026-12-15 (ADR 0026), for GP_v2's techniques, so every earlier column keeps
+// its place for people reading the file.
 const STAGE_WORKLIST_COLUMNS = [
   "NewTip",
   "TipType",
@@ -47,6 +49,8 @@ const STAGE_WORKLIST_COLUMNS = [
   "DestMixVolume",
   "DestMixTimes",
   "DestMixSpeed",
+  "SrcAspSpeed",
+  "DestDispSpeed",
 ];
 
 // A Transfer From File file's columns, in order (ADR 0007). The method reads them by number,
@@ -440,8 +444,9 @@ function tipChangeRow(group) {
 // A transfer row for `substage` of `stage`, which runs in tip group `group`, as an object of the
 // columns it fills: NewTip 0, the group's tip type, the file's absolute path, the group's probes
 // (the same as its tip-change row's LoadProbes, since every stage uses all the probes its tips are
-// on), the stage's technique and liquid type at each end, the substage's labware types, and the
-// mix columns of each end that mixes (mixColumns). LoadProbes stays empty.
+// on), the stage's technique and liquid type at each end, the substage's labware types, the
+// mix columns of each end that mixes (mixColumns), and the stage's aspirate and dispense speeds
+// (speedColumn; empty for a null speed, such as a mix step's). LoadProbes stays empty.
 function transferRow(stage, substage, group, folderPath) {
   const { settings } = stage;
   return {
@@ -457,7 +462,17 @@ function transferRow(stage, substage, group, folderPath) {
     DestLabwareType: substage.destinationLabwareType,
     ...mixColumns("Src", settings.sourceMix, substage.sourceMixVolume),
     ...mixColumns("Dest", settings.destinationMix, substage.destinationMixVolume),
+    ...speedColumn("SrcAspSpeed", settings.sourceAspirateSpeed),
+    ...speedColumn("DestDispSpeed", settings.destinationDispenseSpeed),
   };
+}
+
+// The speed `column` ("SrcAspSpeed" or "DestDispSpeed") as an object of the columns it fills:
+// `speed` written as a volume is (3 decimal places, no trailing zeros), or none, so it stays empty,
+// for null (file-writer.md, section 3). Whether the end's technique reads it isn't judged here, as
+// for the mix columns, e.g. ("SrcAspSpeed", 150) → { SrcAspSpeed: "150" }, ("DestDispSpeed", null) → {}.
+function speedColumn(column, speed) {
+  return speed === null ? {} : { [column]: formatVolume(speed) };
 }
 
 // The three mix columns of one end, whose columns start with `prefix` ("Src" or "Dest"), as an

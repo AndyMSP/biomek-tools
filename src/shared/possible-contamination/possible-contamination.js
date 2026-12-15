@@ -193,7 +193,9 @@ function wellsPassingOn(plan, stage) {
 // usable at the destination (its plain technique, not its mixing one) whose touchesLiquid is false.
 // Anything else counts as touching, so the module errs towards showing a trace: a destination that
 // mixes, a mix step (MIX_STEP_MODE's technique is no mode's), and settings no mode has. Matched here
-// from PIPETTING_MODES, since a shared module doesn't import the transfer designer's modeOf.
+// from PIPETTING_MODES, since a shared module doesn't import the transfer designer's modeOf. The
+// mode's speed isn't matched (2026-12-15): how fast a tip dispenses doesn't change whether it
+// touches the liquid, so a Non-Contact dispense counts as not touching at any speed.
 // e.g. Non-Contact's settings at the destination → false; Medium's → true.
 function dispenseTouchesLiquid(settings) {
   const nonContact = PIPETTING_MODES.find(

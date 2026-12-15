@@ -54,7 +54,8 @@ import {
   mixingBoxDraft,
   isMixingBoxOutOfDate,
 } from "./transfer-designer.js";
-import { DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
+import { DEFAULT_PIPETTING_MODE, PIPETTING_MODES } from "../../../config/pipetting-modes.js";
+import { toGpV1Settings } from "../../../tests/fixtures/gp-v1-settings.js";
 import { DEFAULT_MIX, MIX_STEP_MODE } from "../../../config/mixing.js";
 import { PLAN_FILE_FORMAT, PLAN_FILE_VERSION, planToText, planFromText } from "./plan-file.js";
 import { CONCENTRATION_UNITS, CELL_DENSITY_UNIT } from "../../../config/concentration-units.js";
@@ -158,14 +159,30 @@ function mixingPlan() {
   return setStageMix(plan, "3", "destination", { share: 50, times: 2, speed: 100 });
 }
 
-// `file` (a parsed version 14 plan file) as a version 13 file, as saved from 2026-11-08 to
-// 2026-11-11 before mixing boxes: without mixingBoxes. A new object; `file` isn't changed.
+// `file` (a parsed version 15 plan file) as a version 14 file, as saved from 2026-11-11 to
+// 2026-12-15 for GP_v1: every stage's settings, and every randomization's that aren't null, in
+// GP_v1's form (toGpV1Settings: GP_v1's names, no speeds). A new object; `file` isn't changed.
+function asVersion14(file) {
+  return {
+    ...file,
+    version: 14,
+    stages: file.stages.map((stage) => ({ ...stage, settings: toGpV1Settings(stage.settings) })),
+    randomizations: file.randomizations.map((randomization) => ({
+      ...randomization,
+      settings: toGpV1Settings(randomization.settings),
+    })),
+  };
+}
+
+// `file` (a parsed version 15 plan file) as a version 13 file, as saved from 2026-11-08 to
+// 2026-11-11 before mixing boxes: as version 14 (asVersion14), without mixingBoxes. A new object;
+// `file` isn't changed.
 function asVersion13(file) {
-  const { mixingBoxes, ...rest } = file;
+  const { mixingBoxes, ...rest } = asVersion14(file);
   return { ...rest, version: 13 };
 }
 
-// `file` (a parsed version 14 plan file) as a version 12 file, as saved from 2026-11-05 to
+// `file` (a parsed version 15 plan file) as a version 12 file, as saved from 2026-11-05 to
 // 2026-11-08 before randomizations had names: as version 13 (asVersion13), each randomization
 // without its name. A new object; `file` isn't changed.
 function asVersion12(file) {
@@ -177,7 +194,7 @@ function asVersion12(file) {
   };
 }
 
-// `file` (a parsed version 14 plan file) as a version 11 file, as saved on 2026-11-05 before a
+// `file` (a parsed version 15 plan file) as a version 11 file, as saved on 2026-11-05 before a
 // randomization's settings lived only on its stages: as version 12 (asVersion12), and each run
 // randomization holds the settings of its first stage and the tips that stage starts with, as every
 // run then gave every stage. A new object; `file` isn't changed.
@@ -190,12 +207,12 @@ function asVersion11(file) {
     const key = file.stages[0].id === first ? "start" : first;
     const { tipType, probes } = file.tipChanges[key];
     const { settings } = file.stages.find((stage) => stage.id === first);
-    return { ...randomization, settings, tipType, probes };
+    return { ...randomization, settings: toGpV1Settings(settings), tipType, probes };
   });
   return { ...asVersion12(file), version: 11, randomizations };
 }
 
-// `file` (a parsed version 14 plan file) as a version 10 file, as saved on 2026-11-05 before
+// `file` (a parsed version 15 plan file) as a version 10 file, as saved on 2026-11-05 before
 // transfer tables: as version 11 (asVersion11), with no transferTables. A new object; `file` isn't
 // changed.
 function asVersion10(file) {
@@ -203,7 +220,7 @@ function asVersion10(file) {
   return { ...rest, version: 10 };
 }
 
-// `file` (a parsed version 14 plan file) as a version 9 file, as saved on 2026-11-05 before sources
+// `file` (a parsed version 15 plan file) as a version 9 file, as saved on 2026-11-05 before sources
 // sharing tips: each randomization source without sharesTips, and no transferTables. A new object;
 // `file` isn't changed.
 function asVersion9(file) {
@@ -217,7 +234,7 @@ function asVersion9(file) {
   };
 }
 
-// `file` (a parsed version 14 plan file) as a version 8 file, as saved from 2026-11-02 to 2026-11-05,
+// `file` (a parsed version 15 plan file) as a version 8 file, as saved from 2026-11-02 to 2026-11-05,
 // before osmolality: each component is { name, color, constituents }, and each randomization source
 // without sharesTips. A new object; `file` isn't changed.
 function asVersion8(file) {
@@ -363,7 +380,7 @@ describe("plan-file", () => {
 
   test("the format and version are the specification's", () => {
     assert.equal(PLAN_FILE_FORMAT, "biomek-tools transfer plan");
-    assert.equal(PLAN_FILE_VERSION, 14);
+    assert.equal(PLAN_FILE_VERSION, 15);
   });
 
   test("planToText writes each tip change with its probes, and each stage's settings without any", () => {
@@ -491,10 +508,10 @@ describe("plan-file", () => {
     assert.deepEqual(Object.keys(opened.tipChanges).sort(), ["3", START].sort());
   });
 
-  test('an empty plan, saved and opened, has the same contents, and is written as version 14, with "wellLabels": {}, "randomizations": [], "transferTables": [] and "mixingBoxes": []', () => {
+  test('an empty plan, saved and opened, has the same contents, and is written as version 15, with "wellLabels": {}, "randomizations": [], "transferTables": [] and "mixingBoxes": []', () => {
     const plan = emptyPlan().plan;
     const text = planToText(plan, SAVED_BY);
-    assert.equal(JSON.parse(text).version, 14);
+    assert.equal(JSON.parse(text).version, 15);
     assert.deepEqual(JSON.parse(text).wellLabels, {});
     assert.deepEqual(JSON.parse(text).randomizations, []);
     assert.deepEqual(JSON.parse(text).transferTables, []);
@@ -714,21 +731,23 @@ describe("plan-file", () => {
     assertRefused(file, /stage 3: The destination mix's share must be a number above 0 and at most 100/);
   });
 
-  test('mixing must match the technique: a version 5 stage 2 with a sourceMix and sourceTechnique "Operation" is refused; with "OperationMix" it opens', () => {
-    const file = fullFile();
+  test('mixing must match the technique: an older stage 2 with a sourceMix and sourceTechnique "Operation" is refused; with "OperationMix" it opens', () => {
+    // An older file holds GP_v1's names; translated, the check names GP_v2's, from config/.
+    const file = asVersion14(fullFile());
+    const medium = PIPETTING_MODES.find((mode) => mode.name === "Medium");
     // Stage 2 uses the default mode, Medium, at its source.
     assert.equal(file.stages[1].settings.sourceTechnique, "Operation");
     assert.equal(file.stages[1].settings.sourceLiquidType, "Medium");
     file.stages[1].settings.sourceMix = exampleMix();
     assertRefused(
       file,
-      'stage 2: The source mixes, so its technique must be "OperationMix" ' +
-        `(Medium's technique for mixing), but it's "Operation".`,
+      `stage 2: The source mixes, so its technique must be "${medium.mixingTechnique}" ` +
+        `(Medium's technique for mixing), but it's "${medium.technique}".`,
     );
     file.stages[1].settings.sourceTechnique = "OperationMix";
     const opened = open(file);
     assert.deepEqual(opened.stageList.get("2").settings.sourceMix, exampleMix());
-    assert.equal(opened.stageList.get("2").settings.sourceTechnique, "OperationMix");
+    assert.equal(opened.stageList.get("2").settings.sourceTechnique, medium.mixingTechnique);
   });
 
   // --- Randomizations, and version 5 files ---
@@ -824,13 +843,16 @@ describe("plan-file", () => {
     if (version < 13) {
       return asVersion12(file);
     }
-    return version < 14 ? asVersion13(file) : { ...file, version };
+    if (version < 14) {
+      return asVersion13(file);
+    }
+    return version < 15 ? asVersion14(file) : { ...file, version };
   }
 
-  test("a randomization with three filler wells, run, is saved (now as version 14) and opens as the same plan", () => {
+  test("a randomization with three filler wells, run, is saved (now as version 15) and opens as the same plan", () => {
     const plan = severalFillersPlan();
     const text = planToText(plan, SAVED_BY);
-    assert.equal(JSON.parse(text).version, 14);
+    assert.equal(JSON.parse(text).version, 15);
     const opened = planFromText(text);
     assert.deepEqual(contentsOf(opened), contentsOf(plan));
     assert.deepEqual(opened.randomizations[0].sources, plan.randomizations[0].sources);
@@ -899,11 +921,11 @@ describe("plan-file", () => {
     return tipGroups(plan).map((group) => group.stages);
   }
 
-  test("a run randomization with sources sharing tips is saved as version 14, sharesTips last, and opens as the same plan", () => {
+  test("a run randomization with sources sharing tips is saved as version 15, sharesTips last, and opens as the same plan", () => {
     const plan = sharingPlan();
     const text = planToText(plan, SAVED_BY);
     const file = JSON.parse(text);
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     for (const entry of file.randomizations[0].sources) {
       assert.deepEqual(Object.keys(entry), ["labware", "well", "replicates", "filler", "sharesTips"]);
     }
@@ -1122,9 +1144,9 @@ describe("plan-file", () => {
     assertRefused(file, /the experiment name: /);
   });
 
-  test("saving an opened version 4 file writes version 14, with no well labels", () => {
+  test("saving an opened version 4 file writes version 15, with no well labels", () => {
     const file = JSON.parse(planToText(open(version4File()), SAVED_BY));
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     assert.deepEqual(file.wellLabels, {});
   });
 
@@ -1333,8 +1355,8 @@ describe("plan-file", () => {
 
   test("a version above this one was saved by a newer version of the tools", () => {
     assertRefused(
-      { ...fullFile(), version: 15 },
-      "it was saved by a newer version of the tools (plan format 15). Open it with that version or a later one.",
+      { ...fullFile(), version: 16 },
+      "it was saved by a newer version of the tools (plan format 16). Open it with that version or a later one.",
     );
   });
 
@@ -1668,11 +1690,11 @@ describe("plan-file", () => {
     return { plan, id: added.id };
   }
 
-  test("a plan with a transfer table is saved as version 14, transferTables just before mixingBoxes, and opens as the same plan", () => {
+  test("a plan with a transfer table is saved as version 15, transferTables just before mixingBoxes, and opens as the same plan", () => {
     const { plan, id } = transferTablePlan();
     const text = planToText(plan, SAVED_BY);
     const file = JSON.parse(text);
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     assert.deepEqual(Object.keys(file).slice(-2), ["transferTables", "mixingBoxes"]);
     assert.deepEqual(Object.keys(file.transferTables[0]), ["id", "table", "sources", "stages"]);
     const opened = planFromText(text);
@@ -1702,7 +1724,7 @@ describe("plan-file", () => {
   test("a version 11 and a version 12 file with a label-named column open, its transfer table up to date", () => {
     const { plan, id } = premixTablePlan();
     const file = JSON.parse(planToText(plan, SAVED_BY));
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     assert.deepEqual(Object.keys(file.transferTables[1].sources), ["Premix"]);
     for (const version of [file, asVersion12(file), asVersion11(file)]) {
       const opened = open(version);
@@ -1848,17 +1870,19 @@ describe("plan-file", () => {
   }
 
   // A parsed version 12 file of settingsOnStagesPlan as a version 11 file whose run randomization
-  // holds `values` (any of settings, tipType and probes) over the first stage's.
+  // holds `values` (any of settings, tipType and probes) over the first stage's; settings given are
+  // written in GP_v1's form (toGpV1Settings), as a version 11 file held them.
   function version11With(values) {
     const file = asVersion11(JSON.parse(planToText(settingsOnStagesPlan().plan, SAVED_BY)));
-    Object.assign(file.randomizations[0], values);
+    const older = Object.hasOwn(values, "settings") ? { ...values, settings: toGpV1Settings(values.settings) } : values;
+    Object.assign(file.randomizations[0], older);
     return file;
   }
 
-  test("a run randomization is saved as version 14 with null settings, tip type and probes, and opens as the same plan", () => {
+  test("a run randomization is saved as version 15 with null settings, tip type and probes, and opens as the same plan", () => {
     const { plan, a1, a2 } = settingsOnStagesPlan();
     const file = JSON.parse(planToText(plan, SAVED_BY));
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     const [randomization] = file.randomizations;
     assert.deepEqual([randomization.settings, randomization.tipType, randomization.probes], [null, null, null]);
     const opened = planFromText(planToText(plan, SAVED_BY));
@@ -1877,7 +1901,7 @@ describe("plan-file", () => {
   test("a version 11 file's run randomization opens with its settings dropped and its stages' own kept; a mix step's settings are still refused", () => {
     const fast = { ...defaultSettings(), ...modeSettings("source", modesFor("source").at(-1).name) };
     const file = version11With({ settings: fast, tipType: TIP_TYPES[0], probes: [1, 2] });
-    file.stages = file.stages.map((stage) => ({ ...stage, settings: defaultSettings() }));
+    file.stages = file.stages.map((stage) => ({ ...stage, settings: toGpV1Settings(defaultSettings()) }));
     const opened = open(file);
     const [randomization] = opened.randomizations;
     assert.deepEqual([randomization.settings, randomization.tipType, randomization.probes], [null, null, null]);
@@ -1888,8 +1912,10 @@ describe("plan-file", () => {
     const mixStep = {
       sourceTechnique: MIX_STEP_MODE.technique,
       sourceLiquidType: MIX_STEP_MODE.liquidType,
+      sourceAspirateSpeed: null,
       destinationTechnique: MIX_STEP_MODE.technique,
       destinationLiquidType: MIX_STEP_MODE.liquidType,
+      destinationDispenseSpeed: null,
       sourceMix: null,
       destinationMix: { ...DEFAULT_MIX },
     };
@@ -1962,10 +1988,10 @@ describe("plan-file", () => {
     return plan.randomizations.map((randomization) => randomization.name);
   }
 
-  test("named randomizations, one run and one not, are saved as version 14, each name after its ID, and open as the same plan", () => {
+  test("named randomizations, one run and one not, are saved as version 15, each name after its ID, and open as the same plan", () => {
     const plan = namedPlan();
     const file = JSON.parse(planToText(plan, SAVED_BY));
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     for (const randomization of file.randomizations) {
       assert.deepEqual(Object.keys(randomization).slice(0, 3), ["id", "name", "beforeId"]);
     }
@@ -2045,12 +2071,12 @@ describe("plan-file", () => {
     return { plan: fresh.plan, sameId: same.id, freshId: fresh.id };
   }
 
-  test("a plan with two mixing boxes is saved as version 14, mixingBoxes last, and opens as the same plan, not out of date", () => {
+  test("a plan with two mixing boxes is saved as version 15, mixingBoxes last, and opens as the same plan, not out of date", () => {
     const { plan, sameId, freshId } = mixingBoxesPlan();
     assert.deepEqual(stageOrder(plan), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     const text = planToText(plan, SAVED_BY);
     const file = JSON.parse(text);
-    assert.equal(file.version, 14);
+    assert.equal(file.version, 15);
     assert.equal(Object.keys(file).at(-1), "mixingBoxes");
     for (const mixingBox of file.mixingBoxes) {
       assert.deepEqual(Object.keys(mixingBox), ["id", "way", "stages"]);
@@ -2099,8 +2125,9 @@ describe("plan-file", () => {
     assertRefused({ ...fullFile(), mixingBoxes: {} }, '"mixingBoxes" must be a list.');
   });
 
-  test("version 14 is read", () => {
-    assert.doesNotThrow(() => open({ ...fullFile(), version: 14 }));
+  test("versions 14 and 15 are read", () => {
+    assert.doesNotThrow(() => open(asVersion14(fullFile())));
+    assert.doesNotThrow(() => open({ ...fullFile(), version: 15 }));
   });
 
   test("a version 14 file's mixing boxes are refused when they name a stage not in the file, or setMixingBoxes refuses them", () => {
@@ -2149,7 +2176,7 @@ describe("plan-file", () => {
     assert.ok(isMixStep(opened, "4") && isMixStep(opened, "5"));
   });
 
-  test("every earlier check holds in version 14: a file with shared tips, a transfer table and a mixing box opens; each older check still refuses", () => {
+  test("every earlier check holds in version 15: a file with shared tips, a transfer table and a mixing box opens; each older check still refuses", () => {
     // sharingPlan with A1 on new tips and A2 sharing them, a transfer table and a mixing box, at the end.
     let plan = sharingPlan([false, true, false, false]);
     plan = setWellLabel(plan, { labware: PLATE, well: "H1" }, "Top");
@@ -2170,7 +2197,7 @@ describe("plan-file", () => {
     assert.equal(isMixingBoxOutOfDate(opened, box.id), false);
     const noShares = structuredClone(file);
     delete noShares.randomizations[0].sources[1].sharesTips;
-    assertRefused(noShares, 'randomization 1, source 2, is missing "sharesTips", which a version 14 file\'s sources have.');
+    assertRefused(noShares, 'randomization 1, source 2, is missing "sharesTips", which a version 15 file\'s sources have.');
     const noName = structuredClone(file);
     delete noName.randomizations[0].name;
     assertRefused(

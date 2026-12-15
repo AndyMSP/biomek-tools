@@ -11411,11 +11411,12 @@ function saveStageDraft(plan, id, draft) {
 
 // One end's settings as Save builds them (section 10), from the stage's `settings`, the draft's mode
 // `name` for the end and whether its Mix is `checked`. An end still showing "(not one of the modes)"
-// (`name` null) keeps its technique, liquid type and mix. Otherwise the mode's settings, with its
-// mixing technique when Mix is checked (modeSettings, which throws for a mode that can't mix), and
-// the end's mix: its own if it already mixes, else DEFAULT_MIX, or null when Mix is unchecked, e.g.
-// ({…no mixing…}, the source, "Slow", true) → { sourceTechnique: "OperationMix",
-// sourceLiquidType: "Slow", sourceMix: { share: 90, times: 3, speed: 400 } }.
+// (`name` null) keeps its technique, liquid type, speed and mix. Otherwise the mode's settings
+// (technique, liquid type and speed), with its mixing technique when Mix is checked (modeSettings,
+// which throws for a mode that can't mix), and the end's mix: its own if it already mixes, else
+// DEFAULT_MIX, or null when Mix is unchecked, e.g. ({…no mixing…}, the source, "Slow", true) →
+// { sourceTechnique: "Transfer_Submerged_Mix_v1", sourceLiquidType: "Fluids", sourceAspirateSpeed: 50,
+// sourceMix: { share: 90, times: 3, speed: 400 } }.
 function stageEndSettings(settings, boxEnd, name, checked) {
   const mixSetting = `${boxEnd.end}Mix`;
   if (name === null) {
