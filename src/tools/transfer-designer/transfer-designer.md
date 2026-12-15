@@ -469,7 +469,14 @@ copying"); nothing else does.
     `…LiquidType` are both text and their pair is in the table (and the mode is in `config/` and
     usable at that end), those two are replaced as above and the end's speed is that mode's speed
     (`null` for a mix step's end); else the end's technique and liquid type are kept exactly as
-    given (or left absent if absent) and its speed is `null`. Both speeds are always added.
+    given (or left absent if absent) and its speed is `null`. Both speeds are always added. An
+    `OperationMix` pair whose mode can't mix in `config/` (its `mixingTechnique` `null`) counts as
+    not in the table, so the end keeps its names with a `null` speed (from the build's review: so
+    the function never throws, whatever `config/` holds).
+  - **Every property is kept as a property, whatever its name**, including one named `__proto__`
+    (which a plan file's JSON can hold as an ordinary property): the result is built so no name
+    is treated specially, so such a damaged file is still refused by the stage list as an extra
+    setting (from the build's review).
   - **Property order:** the stage list's eight settings first, in its order, each only if present
     (the two speeds always are), then every other own property of the given settings in the order
     it had. So the stage list's extra-setting message lists extras in their original order.
@@ -3085,6 +3092,15 @@ so the tests follow `config/` (CLAUDE.md, "Testing").
   keep the source's technique, have no `sourceLiquidType`, and have a `null` source speed, while
   the destination is translated; the property order is the stage list's eight (those present),
   then the others in their original order.
+- **A property named `__proto__`** (from the build's review): settings with GP_v1's names and an own
+  `__proto__` property (made with `JSON.parse`) come back with `__proto__` as an own property, after
+  the eight, and the result's prototype is `Object.prototype`; a version 14 plan file whose stage's
+  settings hold `"__proto__": {}` is refused by the stage list as an extra setting naming
+  `__proto__`.
+- **A mode that can't mix** (from the build's review): with `config/`'s modes replaced for the test
+  by ones where Medium's `mixingTechnique` is `null` (the module's way to give it other modes, or the
+  test's own copy of the translation's rule if there's none), `OperationMix` with `Medium` keeps its
+  names with a `null` speed, and nothing throws.
 - It changes nothing it's given (the settings object and its mixes are as they were).
 - The translated settings of each table pair, used as a stage's settings with mixes that match
   (`OperationMix` with a mix, `Operation` without, `MixOnly2` as a mix step's), are accepted by
