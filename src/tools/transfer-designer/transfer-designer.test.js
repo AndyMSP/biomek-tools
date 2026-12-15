@@ -4622,6 +4622,90 @@ describe("transfer-designer", () => {
     ...["01", "02", "03", "04", "05", "06"].map((number) => `Stage${number}_A.csv`),
   ];
 
+  // The fields of one CSV line, split as RFC 4180 describes: a field in double quotes may hold
+  // commas, and two double quotes inside it stand for one. E.g. `0,"1,2",x` → ["0", "1,2", "x"].
+  function csvFields(line) {
+    const fields = [];
+    let field = "";
+    let quoted = false;
+    for (let index = 0; index < line.length; index += 1) {
+      const character = line[index];
+      if (quoted && character === '"' && line[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = !quoted;
+      } else if (character === "," && !quoted) {
+        fields.push(field);
+        field = "";
+      } else {
+        field += character;
+      }
+    }
+    fields.push(field);
+    return fields;
+  }
+
+  // One CSV line from its fields, quoting a field that holds a comma or a double quote, as the
+  // file writer does. E.g. ["0", "1,2", "x"] → `0,"1,2",x`.
+  function csvLine(fields) {
+    return fields
+      .map((field) => (/[",]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
+      .join(",");
+  }
+
+  // A number as the file writer writes it: rounded to 3 decimal places, without trailing zeros
+  // (file-writer.md, "How values are written"). E.g. 150 → "150", 0.1254 → "0.125".
+  function csvNumber(value) {
+    return String(Math.round(value * 1000) / 1000);
+  }
+
+  // The fixture's Stages.csv as GP_v2 names it (transfer-designer.md, section 6, "Regression
+  // fixture"; item 36): the fixture was written for GP_v1, with Operation and Medium at both ends
+  // and no speed columns. The header gains SrcAspSpeed and DestDispSpeed; a tip-change row gains two
+  // empty fields; a transfer row gets the Medium mode's technique and liquid type, read from
+  // config/, in place of Operation and Medium, and the Medium mode's speed in both new columns.
+  // Fields are found by the header's column names. Throws if a transfer row holds anything but
+  // Operation and Medium in those four fields, so a different fixture fails loudly.
+  function gpV2StagesCsv(text) {
+    const medium = PIPETTING_MODES.find((mode) => mode.name === "Medium");
+    const lines = text.split("\r\n");
+    const columns = csvFields(lines[0]);
+    const place = (column) => columns.indexOf(column);
+    const replaced = [
+      ["SrcTechnique", "Operation", medium.technique],
+      ["SrcLiquidType", "Medium", medium.liquidType],
+      ["DestTechnique", "Operation", medium.technique],
+      ["DestLiquidType", "Medium", medium.liquidType],
+    ];
+    return lines
+      .map((line, index) => {
+        if (index === 0) {
+          return `${line},SrcAspSpeed,DestDispSpeed`;
+        }
+        if (line === "") {
+          return line;
+        }
+        const fields = csvFields(line);
+        if (fields[place("NewTip")] === "1") {
+          return `${line},,`;
+        }
+        for (const [column, before, after] of replaced) {
+          assert.equal(fields[place(column)], before, `the fixture's Stages.csv line ${index + 1}, ${column}`);
+          fields[place(column)] = after;
+        }
+        return csvLine([...fields, csvNumber(medium.speed), csvNumber(medium.speed)]);
+      })
+      .join("\r\n");
+  }
+
+  // The text a fixture Biomek file should have now: the fixture's own, except Stages.csv, which is
+  // as GP_v2 names it (gpV2StagesCsv). E.g. expectedFixtureFile("Setup.csv").
+  function expectedFixtureFile(name) {
+    const text = fixtureFile(name);
+    return name === "Stages.csv" ? gpV2StagesCsv(text) : text;
+  }
+
   // Stages.csv's rows (CRLF line endings), each as its fields' text, without the header and the
   // empty text after the last line ending. The fields this test reads (NewTip, TipType, LoadProbes,
   // TransferFile) come before any quoted field holding a comma except LoadProbes, which is read
@@ -4640,7 +4724,7 @@ describe("transfer-designer", () => {
     const { files } = writeRunFiles(fixturePlan(), FIXTURE_TIMESTAMP);
     assert.deepEqual(files.map((file) => file.name), FIXTURE_FILE_NAMES);
     for (const file of files) {
-      assert.equal(file.text, fixtureFile(file.name), file.name);
+      assert.equal(file.text, expectedFixtureFile(file.name), file.name);
     }
   });
 
@@ -4650,7 +4734,7 @@ describe("transfer-designer", () => {
     const { files } = writeRunFiles(runRandomization(plan, "r1"), FIXTURE_TIMESTAMP);
     assert.deepEqual(files.map((file) => file.name), FIXTURE_FILE_NAMES);
     for (const file of files) {
-      assert.equal(file.text, fixtureFile(file.name), file.name);
+      assert.equal(file.text, expectedFixtureFile(file.name), file.name);
     }
   });
 
@@ -4663,7 +4747,7 @@ describe("transfer-designer", () => {
     const shared = runRandomization(setRandomization(plan, "r1", { sources }), "r1");
     const { files } = writeRunFiles(shared, FIXTURE_TIMESTAMP);
     const rows = stageRows(files.find((file) => file.name === "Stages.csv").text);
-    const before = stageRows(fixtureFile("Stages.csv"));
+    const before = stageRows(expectedFixtureFile("Stages.csv"));
     // Deep1 A1's and A2's Transfer From File files, named by their stages' places among the stages
     // with transfers.
     const withTransfers = stageOrder(shared).filter((id) => transfersIn(shared, id).length > 0);
