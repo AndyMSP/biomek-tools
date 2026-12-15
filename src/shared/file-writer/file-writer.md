@@ -341,7 +341,13 @@ still pass when the deck changes (as `deck.test.js` does).
   mix with `"Operation"`, which the transfer designer now refuses.
 - **Existing tests** (2026-12-15) that build stages with six settings or GP_v1's names build them
   from `config/` (`defaultSettings`, `modeSettings`), with both speeds, and expect the two speed
-  columns; what each checks doesn't change.
+  columns; tests that **expect** GP_v1's names in a row (`"Operation"`, `"OperationMix"`, a mixing
+  row's `SrcTechnique` or `DestTechnique`) expect the names from `config/` instead (the mode's
+  `technique` or `mixingTechnique`); the test of the header's 17 columns checks 19. What each
+  checks doesn't change.
+- **Rounding:** a speed is rounded to 3 decimal places like a mix speed, so `0.0004` is written `0`
+  (as a mix speed of `0.0004` is). The modes' speeds are whole numbers; a test checks `0.125` is
+  written `0.125`.
 - **Probes from the tip change:** a tip change on `[1, 2, 3, 4]` gives `LoadProbes` `"1,2,3,4"`,
   and every transfer row in its group `Probes` `"1,2,3,4"`; a second tip change on `[1, 3, 5]`
   gives `"1,3,5"` in its rows.

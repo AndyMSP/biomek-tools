@@ -8,8 +8,8 @@
 > **Draft change (2026-12-15, GP_v2 speeds, roadmap item 36):** a pipetting mode also has a speed
 > (`transfer-designer.md`, "Pipetting modes"). **Matching here ignores the speed** (section 3): how
 > fast a tip dispenses doesn't change whether it touches the liquid, so a Non-Contact dispense
-> counts as not touching at any speed. The rule is otherwise unchanged; one test changes, and one is
-> added (section 6). Written in the hands-off workflow.
+> counts as not touching at any speed. The rule is otherwise unchanged; one test changes
+> ("Matching needs both technique and liquid type"), and one is added (section 6). Written in the hands-off workflow.
 
 ## 1. Purpose
 `possible-contamination.js` works out a plan's **possible traces** (`docs/glossary.md`, "Possible
@@ -176,7 +176,11 @@ touch the liquid: NaOH to A1 to A4. New tips; stage 5, "More Hy-Soy": Hy-Soy (Re
   `changeStageSettings`, a destination technique and liquid type that no mode has (the designer
   accepts it) passes its destinations' contents on, as a touching mode's does.
 - **Matching needs both technique and liquid type:** a stage whose destination has the
-  non-touching mode's technique but another liquid type counts as touching.
+  non-touching mode's technique but another liquid type counts as touching. *Since 2026-12-15* every
+  mode's liquid type is Fluids, so the test can't find "another liquid type" among
+  `PIPETTING_MODES` (it would find none and crash): it uses a liquid type no mode has, such as
+  `Custom_Liquid`, as the "aren't any mode's" test does (from the specification review). This is
+  the one existing test that changes.
 - **Liquid type alone isn't enough either:** a stage whose destination has a touching mode sharing
   a non-touching mode's liquid type (found in `PIPETTING_MODES` by matching `liquidType`; since
   2026-12-15 every mode's is Fluids, so Medium, the default, shares Non-Contact's) counts as

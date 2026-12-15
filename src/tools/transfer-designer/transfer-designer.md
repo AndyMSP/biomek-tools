@@ -317,7 +317,7 @@ changing a transfer's volume uses the operation list's `replace`, never a rebuil
   microliters (µL) of each. Every well is on the deck, and every component named is in `components`.
 - **`operationList`**: the transfers. Every transfer's `stage` is a stage in `stageList`, and its
   wells are on the deck.
-- **`stageList`**: the stages, with their six settings (`stage-list.md`), including their mixes.
+- **`stageList`**: the stages, with their eight settings (`stage-list.md`; six until 2026-12-15), including their mixes and speeds.
 - **`stageOrder`**: the stage order (below), as a list of stage IDs holding every stage in
   `stageList` exactly once (ADR 0011).
 - **`tipChanges`**: the plan's tip changes (`docs/glossary.md`, "Tip change"), each `{ tipType,
@@ -456,11 +456,25 @@ copying"); nothing else does.
   mixing technique with mixing, so an old stage that met the mixing rule still meets it; one that
   broke it (a mix with `Operation`, say) still breaks it, and is refused by the checks that follow,
   as before.
-- It returns a **new settings object** with exactly the eight settings, in the stage list's order,
-  and changes nothing it's given. **It checks nothing:** settings that aren't an object, or that
-  have the speeds already, or lack a technique or liquid type, are returned unchanged (as given),
-  so the stage list's own checks, which run next, report them with their usual messages. A
-  technique or liquid type that isn't text is treated as not in the table.
+- **It changes only the four names and adds the two speeds; every other property is kept as it
+  is**, so the checks that follow report a damaged file with the same messages as before
+  2026-12-15 (from the specification review): an extra property (`probes` in a version 3 to 6 file,
+  `tiptype`, `sourceLabwareType`) stays, and the stage list refuses it as an extra setting; a
+  missing property (`sourceMix` in a version 5 file, a missing technique) stays missing, and the
+  stage list names it as missing (never `undefined` added in its place). Precisely:
+  - Settings that aren't an object (`null`, a list, text, a number), or that already hold
+    `sourceAspirateSpeed` or `destinationDispenseSpeed` as their own property, are **returned
+    unchanged** (the same value).
+  - Otherwise it returns a **new object**: at each end, if the settings' own `…Technique` and
+    `…LiquidType` are both text and their pair is in the table (and the mode is in `config/` and
+    usable at that end), those two are replaced as above and the end's speed is that mode's speed
+    (`null` for a mix step's end); else the end's technique and liquid type are kept exactly as
+    given (or left absent if absent) and its speed is `null`. Both speeds are always added.
+  - **Property order:** the stage list's eight settings first, in its order, each only if present
+    (the two speeds always are), then every other own property of the given settings in the order
+    it had. So the stage list's extra-setting message lists extras in their original order.
+  - It changes nothing it's given, and **checks nothing**: what it keeps or leaves out, the stage
+    list's checks (which run next) report with their usual messages.
 - Example: `{ sourceTechnique: "OperationMix", sourceLiquidType: "Slow", destinationTechnique:
   "NonContact", destinationLiquidType: "Medium", sourceMix: { share: 90, times: 3, speed: 400 },
   destinationMix: null }` → the Slow mode's mixing technique, liquid type and speed at the source,
@@ -510,8 +524,9 @@ new for it (`plan-file.md`).
   at both ends. (Since that technique isn't one of the pipetting modes', the mixing rule above
   doesn't check it.)
 - **Its settings are checked** whenever a stage's settings change (`changeStageSettings`, so plan
-  files too; from #112's review): `MIX_STEP_MODE`'s technique is used at both ends or at neither;
-  a mix step has no speeds (both `null`; 2026-12-15); a mix step has no source mix and has a
+  files too; from #112's review), in this order: `MIX_STEP_MODE`'s technique is used at both ends
+  or at neither; a mix step has no speeds (both `null`, the source checked first; 2026-12-15); a
+  mix step has no source mix and has a
   destination mix; and **a stage with transfers keeps its
   kind**, so a transfer stage's transfers never become a mix step's row, nor a mix step's mixed
   wells a transfer stage's. (A stage without transfers may change kind: a plan file's stages are
@@ -894,7 +909,7 @@ per source moving them. It's part of the plan, so it's undone and saved like any
   fill:      [{ labware: "Plate1", well: "B2" }, …],
   seed:      37,                   // or null
   volume:    50,                   // µL per transfer, or null
-  settings:  { /* a stage's six settings */ },   // its first run's; null once it has stages
+  settings:  { /* a stage's eight settings */ },   // its first run's; null once it has stages
   tipType:   "BC230",                             // its first run's; null once it has stages
   probes:    [1, 2, 3, 4],                        // its first run's; null once it has stages
   stages:    [{ labware: "Deep", well: "A1", stage: "5" }, …],   // what its last run made
@@ -2152,7 +2167,13 @@ its own).
 and a randomization's `settings` when given, have the eight settings (`stage-list.md`). `copyOf`
 writes version 7; `pasteItems` reads versions 1 to 7. **In a version 1 to 6 copy**, each stage's
 `settings` and each randomization's `settings` (when not `null`) are translated with
-`fromGpV1Settings` (section 3, "Plans made for GP_v1") before anything checks them, so a copy made
+`fromGpV1Settings` (section 3, "Plans made for GP_v1") before anything checks them. Every place
+copied items hold settings (from the specification review): a stage item's `stage.settings`; each
+of a tip group item's `stages[]`' `settings`; a randomization item's `randomization.settings` and
+each of its `stages[]`' `stage.settings`; each of a transfer table item's `stages[]`'
+`stage.settings`; and each of a mixing box item's `stages[]`' `stage.settings`. A value at one of
+these places that isn't an object is left to the checks that follow, as `fromGpV1Settings` returns
+it unchanged. Translated in this way, so a copy made
 before 2026-12-15 pastes with the modes it had. A version 1 to 6 copy whose stage or randomization
 `settings` is an object holding `sourceAspirateSpeed` or `destinationDispenseSpeed` is refused
 first, with the form message, unchanged (`Can't paste: item 2 isn't a stage, tip group or
@@ -2453,7 +2474,7 @@ given; "returns the plan with …" means a new plan.
 | `unmixWell(plan, id, well)` | the plan without mix step `id`'s mixed well `well`. Throws if `id` isn't a mix step, or it doesn't mix `well`. |
 | `renameStage(plan, id, name)` | the plan with stage `id` named `name` (the stage list checks it). |
 | `changeStageSettings(plan, id, settings)` | the plan with stage `id`'s settings replaced (the stage list checks them, then this module checks that each end's technique matches its mixing; section 3, "Mixing"). |
-| `setStageMix(plan, id, end, mix)` | the plan with stage `id` mixing at `end` (`"source"` or `"destination"`) as `mix`, a mix or `null` (`stage-list.md`), and that end's technique switched to match (section 3, "Mixing"). Throws if `id` isn't a stage, `end` isn't an end, the end's technique and liquid type aren't one of the modes, the stage list refuses the mix, or `mix` isn't `null` and the mode can't mix. |
+| `setStageMix(plan, id, end, mix)` | the plan with stage `id` mixing at `end` (`"source"` or `"destination"`) as `mix`, a mix or `null` (`stage-list.md`), and that end's technique switched to match (section 3, "Mixing"). Throws if `id` isn't a stage, `end` isn't an end, the end's technique, liquid type and speed aren't one of the modes, the stage list refuses the mix, or `mix` isn't `null` and the mode can't mix. |
 | `canRemoveStage(plan, id)` | `true` if `id` is a stage and not the only one. |
 | `removeStage(plan, id)` | the plan without stage `id` or its transfers; a tip change keyed by it moves to the next stage in the stage order when that stage has none (section 3, "Stages"), and otherwise goes. Throws if `canRemoveStage` is `false`. |
 | `stageEnds(plan)` | for each stage with transfers, in run order, `{ stage, transfersDone }`: how many transfers have run when it ends, e.g. `[{ stage: "1", transfersDone: 4 }, { stage: "2", transfersDone: 8 }]`. |
@@ -3009,7 +3030,8 @@ order of checks.
   at both ends. **The names Biomek must find** (2026-12-15, item 36): the test of this file also
   checks that none of its techniques, mixing techniques or liquid types is one of `GP_V1_NAMES`'
   techniques or liquid types, since Biomek's GP_v2 project no longer has them (a file holding one
-  would write files GP_v2 refuses).
+  would write files GP_v2 refuses). The same check applies to `config/mixing.js`'s `MIX_STEP_MODE`
+  (its technique and liquid type).
 - `config/tip-types.js`: a non-empty list of valid names, none repeated; `DEFAULT_PROBE_COUNT` a
   whole number from 1 to 8.
 - `config/mixing.js`: `DEFAULT_MIX` is accepted by the stage list as a mix (a stage given it at
@@ -3049,12 +3071,20 @@ so the tests follow `config/` (CLAUDE.md, "Testing").
   to `MIX_STEP_MODE`'s technique and liquid type with a `null` speed. Both ends are translated
   independently (a source pair and a different destination pair in one call).
 - It keeps `sourceMix` and `destinationMix` exactly (a mix object equal to the one given, and
-  `null`), and returns exactly the eight settings, in the stage list's order.
+  `null`), and, given exactly GP_v1's six settings, returns exactly the eight, in the stage list's
+  order.
 - A pair not in the table (`Aspirate_Slow` with `Cells`), `NonContact` with `Medium` at the source,
   `Operation` with `Fluids`, and a technique that isn't text keep their technique and liquid type,
   with a `null` speed.
-- Settings that are `null`, `5`, a list, settings missing `sourceLiquidType`, and settings already
-  holding `sourceAspirateSpeed` are returned unchanged (the same value).
+- Settings that are `null`, `5`, a list, and settings already holding `sourceAspirateSpeed` are
+  returned unchanged (the same value).
+- **Other properties are kept** (from the specification review): settings with GP_v1's names and an
+  extra `probes` come back translated with `probes` kept, after the eight, so the stage list then
+  refuses them as an extra setting naming `probes`; settings without `sourceMix` come back without
+  it (not `undefined`), so the stage list names it as missing; settings missing `sourceLiquidType`
+  keep the source's technique, have no `sourceLiquidType`, and have a `null` source speed, while
+  the destination is translated; the property order is the stage list's eight (those present),
+  then the others in their original order.
 - It changes nothing it's given (the settings object and its mixes are as they were).
 - The translated settings of each table pair, used as a stage's settings with mixes that match
   (`OperationMix` with a mix, `Operation` without, `MixOnly2` as a mix step's), are accepted by
@@ -3760,10 +3790,17 @@ four sources are needed.
       replacing them, so a fixture that held anything else fails loudly rather than being compared
       wrongly. (A field holding a comma is quoted in the fixture, e.g. `"1,2,3,4"`; the test splits
       lines as CSV, RFC 4180, and writes them back the same way.)
+    - **Splitting lines:** the fixture's `Stages.csv` ends with CRLF, so splitting its text on
+      CRLF leaves an empty piece after the last line; that piece is left as it is (nothing added
+      to it), and the pieces are joined with CRLF again.
     - **Test first:** the build commits this changed test on its own, before any change to the
-      code, and shows in the commit message (or the pull request's Build section) that it fails
-      against the code at that commit, which still writes `Operation`; then changes the code until
-      it passes (Andy, 2026-12-15). The fixture's files are never edited.
+      code or to `config/`, and shows in the commit message (or the pull request's Build section)
+      that it fails against the code at that commit. It fails there because that code writes 17
+      columns, with no `SrcAspSpeed` or `DestDispSpeed` (at that commit `config/` has no `speed`, so
+      the expected file holds `undefined` speeds and the old names; the failure is still on the
+      header and the speed columns). The change to `config/pipetting-modes.js` is part of the code
+      change that follows, which makes it pass (Andy, 2026-12-15). The fixture's files are never
+      edited.
   - The same after Update with nothing changed: the opened plan's randomization `r1` isn't out of
     date, and after `runRandomization(plan, "r1")` the files are again exactly the fixture's (with
     `Stages.csv` as GP_v2 names it, above).
@@ -4379,7 +4416,17 @@ with both speeds, so they no longer depend on names; a test that needs names no 
 the stage list's form, or an end that isn't a mode) may still type them, with both speeds given.
 What each test checks doesn't change.
 
+**The REPL** (2026-12-15, item 36; `scripts/repl.js`): the transfer designer's topic builds its
+settings with `modeSettings` or `defaultSettings` (not by hand with six properties, which the stage
+list now refuses, nor with `"Operation"`), and shows `fromGpV1Settings` with an example translating
+`OperationMix` and `Slow` at the source and `NonContact` and `Medium` at the destination.
+
 **Copied items version 7** (2026-12-15, item 36)
+- Each place listed in section 3 ("Copied items version 7") is translated: a version 6 copy holding
+  a stage, a tip group of two stages, a run randomization with its stages, a transfer table and a
+  mixing box, all with GP_v1's names, pastes with every stage's settings translated.
+- A version 6 copy whose stage's settings hold an extra `probes` is refused with the stage list's
+  extra-setting message naming `probes` (kept by the translation), prefixed `Can't paste: item 1: `.
 - `copyOf` writes version 7, with every stage's settings and a not-yet-run randomization's
   `settings` in the eight-setting form; existing tests checking version 6 check 7, and a newer
   version is now `8`.

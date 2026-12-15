@@ -230,7 +230,10 @@ message says what is wrong and how to fix it. Values are shown with `describeVal
 
 The checks run in this order: `id` (for `rename`, `changeSettings`, `remove`, `get`), then `name`
 (for `add` and `rename`), then `settings`: the object check, missing settings, extra settings, then
-each setting in the order of the settings table (section 3); within a mix, its form, missing
+each setting in the order of the settings table (section 3): source technique, source liquid type,
+source aspirate speed, destination technique, destination liquid type, destination dispense speed,
+source mix, destination mix (2026-12-15; until then all four names came before the mixes, which is
+still so within each end); within a mix, its form, missing
 properties, extra properties, then `share`, `times` and `speed`. The first problem found is
 reported.
 
@@ -254,6 +257,10 @@ Each becomes at least one unit test in `stage-list.test.js`, inside `describe("s
 - `sourceMix` and `destinationMix` `null` are accepted; so is `{ share: 90, times: 3, speed: 400 }`,
   and `{ share: 100, times: 1, speed: 0.5 }`.
 - A mix's properties may come in any order.
+
+**Existing tests** (2026-12-15): tests that build settings with six properties gain both speeds
+(e.g. `null` or a number), and the error messages listing the settings name all eight; what each
+test checks doesn't change.
 
 **Speeds** (2026-12-15)
 - `sourceAspirateSpeed` and `destinationDispenseSpeed` `null` are accepted; so are `50`, `150.5`

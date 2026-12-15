@@ -590,7 +590,7 @@ Last updated: 2026-11-30
   a stage's settings (`stage-list.md`); modes with a speed, `fromGpV1Settings` and copied items
   version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
   `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
-  (`possible-contamination.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
+  (`possible-contamination.md`); the trash's copied items version (`trash.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
   GP_v2"; glossary "Pipetting mode".
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 

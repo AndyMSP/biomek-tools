@@ -712,7 +712,13 @@ files hold.
 - **Translation comes after the older steps:** a version 2 file (settings with `probes`, no mixes)
   holding `Operation` and `Slow` opens as the Slow mode, not mixing; a version 1 file holding
   `OperationMix` with no mix (GP_v1's mixing technique without a mix, which the rule refuses) is
-  refused with `stage 1: ` and the mixing rule's message, as before.
+  refused with `stage 1: ` and the mixing rule's message, as before, though the message now names
+  GP_v2's techniques (from `config/`), not the `OperationMix` in the file, since the check runs on
+  the translated settings.
+- **A damaged old file keeps its message** (from the specification review): a version 3 to 6 file
+  whose stage's settings hold `probes` is still refused by the stage list as an extra setting
+  naming `probes`; a version 5 file whose stage lacks `sourceMix` is still refused as missing it
+  (the message now listing all eight settings).
 - **Existing tests whose version numbers or settings change** (the specification changed, not the
   tests' purpose): `PLAN_FILE_VERSION` is `15`; tests saving and checking "version 14" check
   version 15; "a version above this one" uses version `16` and its message; a version `15` is read
