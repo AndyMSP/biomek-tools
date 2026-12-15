@@ -282,9 +282,11 @@ describe("possible-contamination", () => {
   });
 
   test("matching a mode that doesn't touch needs both its technique and its liquid type", () => {
-    const otherLiquidType = PIPETTING_MODES.find(
-      (mode) => mode.liquidType !== NON_TOUCHING.liquidType,
-    ).liquidType;
+    // Since 2026-12-15 every mode's liquid type may be the same (GP_v2's Fluids), so the other liquid
+    // type is one no mode has.
+    const known = new Set(PIPETTING_MODES.map((mode) => mode.liquidType));
+    const otherLiquidType = ["Custom_Liquid", "Custom_Liquid_2"].find((name) => !known.has(name));
+    assert.notEqual(otherLiquidType, undefined, "config/ already uses both stand-in liquid type names");
     const { plan, stageId } = oneStagePlan((settings) => ({
       ...settings,
       destinationTechnique: NON_TOUCHING.technique,
@@ -303,6 +305,29 @@ describe("possible-contamination", () => {
         mode.liquidType === NON_TOUCHING.liquidType,
     );
     const { plan, stageId } = oneStagePlan(atDestination(sameLiquidType));
+    const traces = possibleTraces(plan, countAtEnd(plan, stageId));
+    assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
+    assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);
+  });
+
+  test("the speed doesn't matter: a non-touching mode at another speed, or none, doesn't pass on", () => {
+    const largestSpeed = Math.max(...PIPETTING_MODES.map((mode) => mode.speed));
+    for (const speed of [NON_TOUCHING.speed + 1, largestSpeed + 1, null]) {
+      const { plan, stageId } = oneStagePlan((settings) => ({
+        ...atDestination(NON_TOUCHING)(settings),
+        destinationDispenseSpeed: speed,
+      }));
+      const traces = possibleTraces(plan, countAtEnd(plan, stageId));
+      assert.deepEqual(tracesAt(traces, deep("A1")), [], `speed ${speed}`);
+      assert.deepEqual(tracesAt(traces, deep("A2")), [], `speed ${speed}`);
+    }
+  });
+
+  test("the speed doesn't matter: a touching mode at the non-touching mode's speed passes on", () => {
+    const { plan, stageId } = oneStagePlan((settings) => ({
+      ...atDestination(TOUCHING)(settings),
+      destinationDispenseSpeed: NON_TOUCHING.speed,
+    }));
     const traces = possibleTraces(plan, countAtEnd(plan, stageId));
     assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
     assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);

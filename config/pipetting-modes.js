@@ -1,5 +1,5 @@
 // pipetting-modes.js — the pipetting modes the transfer designer offers, each standing for one
-// Biomek technique and one liquid type (docs/glossary.md, "Pipetting mode").
+// Biomek technique, one liquid type and one speed (docs/glossary.md, "Pipetting mode").
 //
 // For each mode:
 // - name: what the page's menus show, e.g. "Slow";
@@ -9,6 +9,10 @@
 //   if the mode can't mix (transfer-designer.md, "Mixing"). Its liquid type is the same either way;
 // - liquidType: exactly as in Biomek Software. Liquid type names may contain only letters, digits
 //   and underscores, and must start with a letter (B56358AF, 9-4);
+// - speed: the mode's speed in µL/s, a number above 0: the aspirate speed when the mode is used at
+//   the sources, the dispense speed at the destinations (added 2026-12-15, ADR 0026). In GP_v2 the
+//   lab's techniques read their speeds from the stage worklist (=SrcAspSpeed, =DestDispSpeed) and
+//   every mode uses the one liquid type Fluids, so Slow, Medium and Fast differ only in speed;
 // - ends: where the mode can be used, "source" (aspirating), "destination" (dispensing) or both;
 // - touchesLiquid: true if pipetting in this mode touches the liquid in the well, false if not
 //   (ADR 0021). The possible-contamination module reads it: a destination whose dispense doesn't
@@ -20,44 +24,51 @@
 // The menus list the modes in this order. Data only (ADR 0009). The transfer-designer module's tests
 // check this file (transfer-designer.md, "Configuration").
 //
-// The lab's modes (Andy, 2026-10-27), with the technique and liquid type names used in the
-// general-purpose method on 2026-10-27 (docs/domain/biomek.md, "Building the general-purpose
-// method"). Techniques aren't checked against tip types yet: choose one that suits the stage's tips
-// (roadmap, "Technical debt").
-// Slow, Medium and Fast mix with OperationMix, Andy's technique, which works with any liquid type;
-// NonContact can't mix: it dispenses without touching the liquid (docs/domain/biomek.md, "Mixing").
+// The lab's modes (Andy, 2026-10-27), with the names of the GP_v2 Biomek project (Andy, 2026-12-15;
+// docs/domain/biomek.md, "Techniques and liquid types in GP_v2"). The technique names are written
+// only here and in config/mixing.js, so a new version of a technique (_v2) is a change to config/
+// alone. The speeds keep what GP_v1's liquid types Slow, Medium and Fast gave (Non-Contact used
+// Medium's). Plans saved with GP_v1's names are translated when opened (transfer-designer.md, "Plans
+// made for GP_v1"). Techniques aren't checked against tip types yet: choose one that suits the
+// stage's tips (roadmap, "Technical debt").
+// Slow, Medium and Fast mix with Transfer_Submerged_Mix_v1; Transfer_Above_v1 (Non-Contact) can't
+// mix: it dispenses without touching the liquid (docs/domain/biomek.md, "Mixing").
 
 export const PIPETTING_MODES = [
   {
     name: "Slow",
-    technique: "Operation",
-    mixingTechnique: "OperationMix",
-    liquidType: "Slow",
+    technique: "Transfer_Submerged_v1",
+    mixingTechnique: "Transfer_Submerged_Mix_v1",
+    liquidType: "Fluids",
+    speed: 50,
     ends: ["source", "destination"],
     touchesLiquid: true,
   },
   {
     name: "Medium",
-    technique: "Operation",
-    mixingTechnique: "OperationMix",
-    liquidType: "Medium",
+    technique: "Transfer_Submerged_v1",
+    mixingTechnique: "Transfer_Submerged_Mix_v1",
+    liquidType: "Fluids",
+    speed: 150,
     ends: ["source", "destination"],
     touchesLiquid: true,
   },
   {
     name: "Fast",
-    technique: "Operation",
-    mixingTechnique: "OperationMix",
-    liquidType: "Fast",
+    technique: "Transfer_Submerged_v1",
+    mixingTechnique: "Transfer_Submerged_Mix_v1",
+    liquidType: "Fluids",
+    speed: 250,
     ends: ["source", "destination"],
     touchesLiquid: true,
   },
   // For dispensing only (docs/glossary.md, "Pipetting mode"); it can't mix.
   {
     name: "Non-Contact",
-    technique: "NonContact",
+    technique: "Transfer_Above_v1",
     mixingTechnique: null,
-    liquidType: "Medium",
+    liquidType: "Fluids",
+    speed: 150,
     ends: ["destination"],
     touchesLiquid: false,
   },

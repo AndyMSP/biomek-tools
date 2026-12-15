@@ -14,6 +14,8 @@ function makeSettings() {
     sourceLiquidType: "Cells",
     destinationTechnique: "Dispense_Clean",
     destinationLiquidType: "Cells",
+    sourceAspirateSpeed: 50,
+    destinationDispenseSpeed: null,
     sourceMix: { share: 90, times: 3, speed: 400 },
     destinationMix: null,
   };
@@ -30,9 +32,9 @@ function idsOf(list) {
   return list.listStages().map((stage) => stage.id);
 }
 
-// The six settings as the object, missing and extra settings errors list them.
+// The eight settings as the object, missing and extra settings errors list them.
 const SETTING_NAMES_TEXT =
-  "sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix";
+  "sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix";
 
 describe("stage-list", () => {
   // --- Adding and IDs ---
@@ -129,6 +131,25 @@ describe("stage-list", () => {
     assert.deepEqual(on.get("1").settings.sourceMix, { share: 90, times: 3, speed: 400 });
   });
 
+  // --- Speeds (2026-12-15) ---
+
+  test("speeds null are accepted, and so are 50, 150.5, 0.1 and 5000 (no upper limit), at either end", () => {
+    for (const speed of [null, 50, 150.5, 0.1, 5000]) {
+      for (const setting of ["sourceAspirateSpeed", "destinationDispenseSpeed"]) {
+        const settings = { ...makeSettings(), [setting]: speed };
+        assert.deepEqual(new StageList().add("Seeding", settings).stageList.get("1").settings, settings);
+      }
+    }
+  });
+
+  test("a stage's speeds are stored as given, and come back from get and listStages()", () => {
+    const settings = { ...makeSettings(), sourceAspirateSpeed: 250, destinationDispenseSpeed: 150.5 };
+    const list = makeList("Seeding").changeSettings("1", settings);
+    assert.equal(list.get("1").settings.sourceAspirateSpeed, 250);
+    assert.equal(list.get("1").settings.destinationDispenseSpeed, 150.5);
+    assert.deepEqual(list.listStages()[0].settings, settings);
+  });
+
   // --- Renaming, changing, removing, looking up ---
 
   test("rename changes only the name; ID and settings are unchanged; the original list is unchanged", () => {
@@ -145,6 +166,8 @@ describe("stage-list", () => {
       sourceLiquidType: "Water",
       destinationTechnique: "Dispense_Dirty",
       destinationLiquidType: "Water",
+      sourceAspirateSpeed: 250,
+      destinationDispenseSpeed: 150,
       sourceMix: null,
       destinationMix: { share: 50, times: 2, speed: 100 },
     };
@@ -310,7 +333,7 @@ describe("stage-list", () => {
   test("settings in the earlier form, with technique and liquidType, give the missing error, naming the four technique and liquid type settings and both mixes", () => {
     const earlierForm = { technique: "Aspirate_Slow", liquidType: "Cells" };
     const missing =
-      '"sourceTechnique", "sourceLiquidType", "destinationTechnique", "destinationLiquidType", "sourceMix", "destinationMix"';
+      '"sourceTechnique", "sourceLiquidType", "sourceAspirateSpeed", "destinationTechnique", "destinationLiquidType", "destinationDispenseSpeed", "sourceMix", "destinationMix"';
     assert.throws(() => new StageList().add("Seeding", earlierForm), {
       message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing ${missing}.`,
     });
@@ -322,6 +345,8 @@ describe("stage-list", () => {
       sourceLiquidType: "Cells",
       destinationTechnique: "Dispense_Clean",
       destinationLiquidType: "Cells",
+      sourceAspirateSpeed: null,
+      destinationDispenseSpeed: null,
     };
     const message = `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceMix", "destinationMix".`;
     assert.throws(() => new StageList().add("Seeding", beforeMixing), { message });
@@ -338,6 +363,8 @@ describe("stage-list", () => {
         this.sourceTechnique = settings.sourceTechnique;
         this.sourceLiquidType = settings.sourceLiquidType;
         this.destinationTechnique = settings.destinationTechnique;
+        this.sourceAspirateSpeed = settings.sourceAspirateSpeed;
+        this.destinationDispenseSpeed = settings.destinationDispenseSpeed;
         this.sourceMix = settings.sourceMix;
         this.destinationMix = settings.destinationMix;
       }
@@ -529,6 +556,43 @@ describe("stage-list", () => {
   test('checks run in order: rename("9", "") reports the missing stage', () => {
     assert.throws(() => makeList("Seeding").rename("9", ""), {
       message: 'There\'s no stage "9" in the stage list.',
+    });
+  });
+
+  test("settings with six properties, without the two speeds (the form before 2026-12-15), give the missing error, naming both in that order", () => {
+    const { sourceAspirateSpeed, destinationDispenseSpeed, ...beforeSpeeds } = makeSettings();
+    assert.throws(() => new StageList().add("Seeding", beforeSpeeds), {
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceAspirateSpeed", "destinationDispenseSpeed".`,
+    });
+  });
+
+  test('sourceAspirateSpeed 0, -1, "150", NaN, Infinity, [] and {} give the speed error; destinationDispenseSpeed 0 names destination dispense speed', () => {
+    const list = new StageList();
+    for (const [speed, shown] of [
+      [0, "0"],
+      [-1, "-1"],
+      ["150", '"150"'],
+      [NaN, "NaN"],
+      [Infinity, "Infinity"],
+    ]) {
+      assert.throws(() => list.add("Seeding", { ...makeSettings(), sourceAspirateSpeed: speed }), {
+        message: `The source aspirate speed must be null (none given) or a number of µL/s above 0, but got ${shown}.`,
+      });
+    }
+    for (const speed of [[], {}]) {
+      assert.throws(() => list.add("Seeding", { ...makeSettings(), sourceAspirateSpeed: speed }), {
+        message: /^The source aspirate speed must be null \(none given\) or a number of µL\/s above 0, but got /,
+      });
+    }
+    assert.throws(() => list.add("Seeding", { ...makeSettings(), destinationDispenseSpeed: 0 }), {
+      message: "The destination dispense speed must be null (none given) or a number of µL/s above 0, but got 0.",
+    });
+  });
+
+  test("checks run in order: settings with a bad source aspirate speed and a bad destination technique report the speed", () => {
+    const settings = { ...makeSettings(), sourceAspirateSpeed: 0, destinationTechnique: "" };
+    assert.throws(() => new StageList().add("Seeding", settings), {
+      message: "The source aspirate speed must be null (none given) or a number of µL/s above 0, but got 0.",
     });
   });
 

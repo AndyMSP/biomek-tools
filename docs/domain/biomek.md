@@ -15,6 +15,9 @@ general-purpose method: 2026-10-27.
 - Biomek i5 with a Span-8 pod and 1 mL syringes. *(Lab setup.)*
 - The general-purpose method ("Building the general-purpose method", below) is named **GP_v1** in
   Biomek Software. *(Andy, 2026-11-30.)*
+- **Since 2026-12-15 the lab's Biomek project is GP_v2**, with the techniques, templates and liquid
+  types renamed and cleaned up ("Techniques and liquid types in GP_v2", below). The transfer
+  designer writes GP_v2's names (ADR 0026). *(Andy, 2026-12-15.)*
 
 ## Transfer From File step
 The step our tools write files for. It moves liquid well to well, reading each transfer from a file.
@@ -289,7 +292,8 @@ simulated wasn't recorded.** "Worked" means it validated and ran as the files sa
   mix, then a mix and a dispense air gap), run on a well-to-itself transfer of 10 µL, mixed and left
   the well's volume unchanged (Method31).
 - **A mix-only technique's liquid type doesn't matter to its mix,** since every mix speed comes from
-  the worklist (`=SrcMixSpeed`, `=DestMixSpeed`) (Andy, 2026-10-29). The tools use Medium.
+  the worklist (`=SrcMixSpeed`, `=DestMixSpeed`) (Andy, 2026-10-29). The tools used Medium; since
+  2026-12-15 (GP_v2), Fluids, with `Mix_Only_v1`.
 - **NonContact can't mix:** it dispenses without touching the liquid (the lab's own technique,
   defined by Andy in Biomek Software; Andy, 2026-10-29).
 - **NonContact's dispense doesn't touch the liquid in the destination well** (verified on the
@@ -380,6 +384,74 @@ simulated wasn't recorded.** "Worked" means it validated and ran as the files sa
     number, amount and technique. *(16-11, 16-12.)*
   - **Errors** log: each error or interruption, with its exact message. *(16-10.)*
 
+## Techniques and liquid types in GP_v2
+*(Andy, 2026-12-15, in the GP_v2 project, unless noted. Every technique was checked in the
+project's export after the changes.)*
+
+**Pipetting templates**
+
+| Was (GP_v1) | Now (GP_v2) |
+|---|---|
+| Copy of S8 Pipetting | `Transfer_v1` |
+| PureMix2 | `Mix_Only_v1` |
+| PureMix, S8 Active Washing, S8 Clot Detection, S8 Septa Piercing | deleted (nothing used them) |
+| S8 Pipetting | unchanged (Beckman's; used by S8 1000 Low, Medium and High) |
+
+**Techniques**
+
+| Was (GP_v1) | Now (GP_v2) | Template |
+|---|---|---|
+| Operation | `Transfer_Submerged_v1` | `Transfer_v1` |
+| OperationMix | `Transfer_Submerged_Mix_v1` | `Transfer_v1` |
+| NonContact | `Transfer_Above_v1` | `Transfer_v1` |
+| MixOnly2 | `Mix_Only_v1` | `Mix_Only_v1` |
+| S8 1000 Low, Medium, High | unchanged | S8 Pipetting |
+
+**Liquid types:** Slow, Medium and Fast are **deleted**. **Fluids** remains, is Biomek's default
+liquid type, and is on every well in Instrument Setup. Water (Beckman's) remains, unused. ("Default"
+isn't allowed as a liquid type name, so Fluids keeps its name.)
+
+**Renaming a template in place breaks its techniques' link to it:** a technique stores its template
+by name, and after the rename Operation showed the first template in the list instead. Every
+technique was repointed by hand and checked in the export.
+
+**How the techniques get their speeds**
+- All four lab techniques have **Override Liquid Type Settings** on, so the liquid type's values
+  are ignored.
+- In the three Transfer techniques, the two speed fields are **worklist variables**: aspirate speed
+  `=SrcAspSpeed` and dispense speed `=DestDispSpeed`, in µL/s. The transfer designer writes them as
+  two stage-worklist columns (ADR 0026). The source's technique aspirates and the destination's
+  dispenses (Transfer From File, B56358AF 22-13 and 22-14), so a row's `SrcAspSpeed` and
+  `DestDispSpeed` are the two that are used.
+- `Mix_Only_v1` has a fixed 150 µL/s in both, so mix-only rows need no speed columns (its template
+  holds only Mix steps, so those fields aren't used anyway).
+- All other override values are fixed, copied from what Slow, Medium and Fast shared (they differed
+  only in speed): trailing air gap 5 µL, aspirate delay 100 ms, blowout volume 50 µL, blowout delay
+  0, prewet 0 / 0, dispense delay 0, cutoff velocity 150 µL/s, tip touch −1 mm from Top, 90°, speed
+  50, delay 0. Heights, blowout on or off, follow liquid and the mix variables (`SrcMixVolume`,
+  `SrcMixTimes`, `DestMixVolume`, `DestMixTimes`) are unchanged from the GP_v1 techniques.
+- The speeds that keep GP_v1's behavior: Slow 50, Medium 150, Fast 250 µL/s, aspirate and dispense
+  equal; Non-Contact used Medium, so 150. *(Andy, 2026-12-15; `config/pipetting-modes.js`.)*
+
+**Speed variables work** *(verified on the instrument, 2026-12-15 12:59, method
+detachment_development)*: a copy of Operation with `=SrcAspSpeed` and `=DestDispSpeed`, run from a
+two-row worklist (`SrcAspSpeed,DestDispSpeed` = 50,300, then 300,50). The Details log showed the
+plunger moving at Speed=5.2% and 31% for row 1, and 31% and 5.2% for row 2: percent of 966.67 µL/s,
+the 1 mL syringe's maximum, exactly as asked. **The worklist had to have Windows (CRLF) line
+endings to be read**; the file writer always writes CRLF.
+
+**Naming rules** *(Andy, 2026-12-15)*
+- Names use underscores, no spaces.
+- The six lab items (the two templates and four techniques above) carry a version (`_v1`). A
+  meaningful change in behavior means a new copy with the next version, plus a transfer designer
+  update (`config/`); small fixes before the designer depends on a name may be made in place.
+  Beckman's items, Fluids and development items get no version.
+- Development techniques and templates are named **D1, D2, …** (a technique and its template share
+  the name). detach1 to detach4, Copy of detach2 and SpeedVarTest are kept until D items replace
+  them, then deleted.
+- The GP_v2 Project Item Review sheet shows only what exists now; old names are listed in the
+  **Name changes** section of the README in the Biomek Labware Records Drive folder.
+
 ## Liquid types
 - **Liquid type names** may contain only letters, digits and underscores, and must start with a
   letter. *(B56358AF, 9-4.)*
@@ -393,7 +465,9 @@ simulated wasn't recorded.** "Worked" means it validated and ran as the files sa
   every plan that uses Medium. Biomek keeps a history of changes to project items (B54473AD,
   glossary, "Project"), but nothing warns beforehand. **Lab rule:** don't edit a technique or liquid
   type the tools use; make a new one with a new name. (Mix values are numbers in the worklist, so
-  they're safe from this.)
+  they're safe from this.) *Since 2026-12-15* the lab's items carry a version, and a meaningful
+  change is a new copy with the next version ("Naming rules", above); speeds, too, are numbers in
+  the worklist (ADR 0026).
 
 ## Volumes and tips
 *(Project training log, 2026-10-06, unless noted.)*
@@ -439,11 +513,18 @@ simulated wasn't recorded.** "Worked" means it validated and ran as the files sa
 
 ## Not yet known
 Questions to answer before relying on the answer:
-- Whether each of the lab's techniques (Operation, NonContact, OperationMix, MixOnly2) measures
+- Whether each of the lab's techniques (`Transfer_Submerged_v1`, `Transfer_Above_v1`,
+  `Transfer_Submerged_Mix_v1`, `Mix_Only_v1`; Operation, NonContact, OperationMix and MixOnly2 in
+  GP_v1, with the same heights, 2026-12-15) measures
   its aspirate, dispense and mix heights from the top, the bottom or the liquid, and its minimum
   pipetting height (in the Technique Browser). This decides whether the starting volumes move the
   tips, and how much liquid they leave behind (see "Liquid levels and starting volumes").
 - The largest volume accepted in a volume column.
+- The largest speed accepted in `SrcAspSpeed` or `DestDispSpeed`, and what happens above it. The
+  1 mL syringe's maximum is 966.67 µL/s (the 2026-12-15 test, "Techniques and liquid types in
+  GP_v2"); the tools don't limit speeds (`stage-list.md`).
+- Whether GP_v2 runs the transfer designer's files as GP_v1 did: a simulation run with
+  designer-written files, then a real run with liquid, before relying on it (roadmap, item 36).
 - Whether a real run behaves like simulation for everything in "Worklist-driven steps" and
   "Building the general-purpose method", in particular that a technique unsuited to the tip still
   isn't caught. Method32's rows F and G (OperationMix and Operation, with BC1070 tips) need a real

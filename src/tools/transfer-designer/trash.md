@@ -77,7 +77,10 @@ entry:
 ```
 
 `copied` is the copied items for that one item, as `copyOf` writes them (a mixing box's are copied
-items version 6, the first to hold mixing boxes: `transfer-designer.md`, "Moving and copying"). A
+items version 6 or later, version 6 being the first to hold mixing boxes: `transfer-designer.md`,
+"Moving and copying"; `copyOf` writes version 7 since 2026-12-15, roadmap item 36). Entries kept
+from before 2026-12-15 hold version 6 copies, which still paste: `pasteItems` translates GP_v1's
+names in versions 1 to 6. A
 mixing box's entry has `stageCount` its mix steps and `transferCount` their mixed wells, as for a
 mix step. Copied items don't hold a
 randomization's name (`transfer-designer.md`, "Moving and copying"), so `name` keeps it, to give it
@@ -300,7 +303,8 @@ the tool's other tests: `tests/fixtures/delete-test-plan.js`, exporting
   (its name, 3 stages); an unrun randomization (0 stages, 0 transfers); a transfer table (`name`
   `null`, 2 stages); a mixing box (2026-11-11; from the test plan with a fresh-tip mixing box
   before S08's tip group, `mixingBoxTestPlan` in the fixture: `name` `null`, 5 stages, its mixed
-  wells counted as transfers, `copied` equal to `copyOf(plan, [item])`, of version 6).
+  wells counted as transfers, `copied` equal to `copyOf(plan, [item])`, of the version `copyOf`
+  writes: 7 since 2026-12-15, item 36, so the test checks 7).
 - Several items: one entry each, in column order, given out of order; a stage of a listed tip group
   left out; an item listed twice, once.
 - `deleteItems`' refusals (a randomization's stage alone; every stage): its message, the trash

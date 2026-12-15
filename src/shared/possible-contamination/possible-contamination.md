@@ -4,6 +4,12 @@
 > (roadmap, item 27; ADR 0021). Written in the hands-off workflow (CLAUDE.md, "Workflows"), so
 > the choices made for Andy are listed in its pull request (#146). Still to review: the whole
 > specification, by Andy's test of the build.
+>
+> **Draft change (2026-12-15, GP_v2 speeds, roadmap item 36):** a pipetting mode also has a speed
+> (`transfer-designer.md`, "Pipetting modes"). **Matching here ignores the speed** (section 3): how
+> fast a tip dispenses doesn't change whether it touches the liquid, so a Non-Contact dispense
+> counts as not touching at any speed. The rule is otherwise unchanged; one test changes
+> ("Matching needs both technique and liquid type"), and one is added (section 6). Written in the hands-off workflow.
 
 ## 1. Purpose
 `possible-contamination.js` works out a plan's **possible traces** (`docs/glossary.md`, "Possible
@@ -51,7 +57,8 @@ For each stage:
    - every destination, unless the stage's dispense doesn't touch the liquid: its
      `destinationTechnique` and `destinationLiquidType` are **both** those of a pipetting mode
      usable at the destination (its plain `technique`, not its `mixingTechnique`, and its
-     `liquidType`) whose `touchesLiquid` is `false` (section 7). The module does this matching
+     `liquidType`; **not its speed**, 2026-12-15: a dispense touches the liquid or not whatever its
+     speed) whose `touchesLiquid` is `false` (section 7). The module does this matching
      itself, from `PIPETTING_MODES`: a shared module doesn't import a tool's code, so it can't use
      the transfer designer's `modeOf`. Everything else counts as touching, so the module errs
      towards showing a trace: a destination that mixes (its technique is a mode's
@@ -169,11 +176,20 @@ touch the liquid: NaOH to A1 to A4. New tips; stage 5, "More Hy-Soy": Hy-Soy (Re
   `changeStageSettings`, a destination technique and liquid type that no mode has (the designer
   accepts it) passes its destinations' contents on, as a touching mode's does.
 - **Matching needs both technique and liquid type:** a stage whose destination has the
-  non-touching mode's technique but another liquid type counts as touching.
+  non-touching mode's technique but another liquid type counts as touching. *Since 2026-12-15* every
+  mode's liquid type is Fluids, so the test can't find "another liquid type" among
+  `PIPETTING_MODES` (it would find none and crash): it uses a liquid type no mode has, such as
+  `Custom_Liquid`, as the "aren't any mode's" test does (from the specification review). This is
+  the one existing test that changes.
 - **Liquid type alone isn't enough either:** a stage whose destination has a touching mode sharing
-  a non-touching mode's liquid type (found in `PIPETTING_MODES` by matching `liquidType`; today
-  Medium, the default, shares Non-Contact's) counts as touching. Found in the build's review: code
+  a non-touching mode's liquid type (found in `PIPETTING_MODES` by matching `liquidType`; since
+  2026-12-15 every mode's is Fluids, so Medium, the default, shares Non-Contact's) counts as
+  touching. Found in the build's review: code
   matching on liquid type alone would otherwise pass every test while hiding traces in most plans.
+- **The speed doesn't matter** (2026-12-15): a stage whose destination has the non-touching mode's
+  technique and liquid type with a different `destinationDispenseSpeed` (its speed plus 1, or
+  `null`) still counts as not touching; one whose destination has a touching mode's technique and
+  liquid type with the non-touching mode's speed still counts as touching.
 - **A destination that mixes touches:** a stage with a touching mode at the destination and its
   destination mix on passes its destinations' contents on.
 - **Stages without transfers:** in the example plan, an empty stage added between stages 2 and 3

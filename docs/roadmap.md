@@ -584,6 +584,21 @@ Last updated: 2026-11-30
   dragged back out): specified after `main` was merged into the branch, and built (#155).
 - **Decided: stage numbers in file names will have four digits** (Andy, 2026-11-30; item 35,
   below). Not yet specified.
+- **Decided: GP_v2 names and speeds** (Andy, 2026-12-15; item 36, below): the designer writes the
+  GP_v2 project's renamed techniques, Fluids, and two speed columns; old plans are translated on
+  opening. **Specified** (Draft, 2026-12-15, hands-off workflow; ADR 0026, Proposed): two speeds in
+  a stage's settings (`stage-list.md`); modes with a speed, `fromGpV1Settings` and copied items
+  version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
+  `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
+  (`possible-contamination.md`); the trash's copied items version (`trash.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
+  GP_v2"; glossary "Pipetting mode". **Built (#160, 2026-12-15)**: code, tests and REPL of the
+  stage list, the transfer designer (`fromGpV1Settings`, copied items version 7), plan files
+  (version 15, versions 1 to 14 translated), the file writer (19 columns) and both config files;
+  the regression test committed failing first (83bb3a1); from the build's review, a `__proto__`
+  setting in a damaged old file is still refused, and a mode that can't mix is never translated to
+  mixing; the specifications and the build each reviewed by a separate agent, and checked in
+  headless Chrome (an old plan opens with its modes; the walk-throughs pass). Still to check by
+  Andy, then a simulation run on GP_v2.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1434,6 +1449,33 @@ added on 2026-10-28 (Andy).
     changes what goes into the Biomek files (the file names and the paths in `Stages.csv`), so a
     simulation run with more than 99 stages comes before any real run.
 
+36. **GP_v2 names and speeds** (Andy, 2026-12-15; hands-off workflow): on 2026-12-15 Andy cleaned
+    up the Biomek project as **GP_v2** (`biomek.md`): the lab's techniques are renamed with a
+    version (`Transfer_Submerged_v1`, `Transfer_Submerged_Mix_v1`, `Transfer_Above_v1`,
+    `Mix_Only_v1`), liquid types Slow, Medium and Fast are deleted, **Fluids** is the only liquid
+    type the lab uses, and the techniques take their aspirate and dispense speeds from two new
+    worklist columns, `SrcAspSpeed` and `DestDispSpeed` (µL/s). Decided with Andy, 2026-12-15:
+    1. **Stages keep their liquid types and gain two speeds.** A stage's settings keep their four
+       names (a technique and a liquid type at each end), so a liquid type can be used again later,
+       and gain an aspirate speed at the sources and a dispense speed at the destinations. A
+       pipetting mode is then a technique, a liquid type and a speed (Slow 50, Medium 150, Fast 250,
+       Non-Contact 150 µL/s, keeping today's behavior). The technique names stay in
+       `config/pipetting-modes.js` and `config/mixing.js` only, so a `_v2` is a change there.
+    2. **Old plans are translated on opening.** Plan files go to format version 15; versions 1 to 14
+       (and older copied items) open with GP_v1's names translated to the mode they stood for
+       (`Operation` + `Slow` → Slow, with its new technique, Fluids and 50 µL/s, and so on), since
+       Biomek no longer has the old names.
+    3. **Mix step rows leave the two speed columns empty**, as any column a row doesn't use is
+       (`biomek.md`, "Worklist-driven steps"); `Mix_Only_v1` has its own fixed speeds.
+    4. **The shared-tips regression fixture stays untouched.** Its test translates the fixture's
+       `Stages.csv` (the Medium mode's names and speed, read from `config/`) and compares byte for
+       byte; the changed test is committed first and shown to fail against the code before the
+       change, then the code is changed until it passes.
+    **Still open (later):** what a plan naming a `_v1` technique should do once a `_v2` exists
+    (opened as it is, or translated); and a free speed per stage in place of the three modes.
+    It changes what goes into the Biomek files, so a simulation run of GP_v2 with designer-written
+    files comes before any real run.
+
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
 1. Finish the Biomek files button (item 7): Claude Code builds the page. Then **one simulation run**
@@ -1498,7 +1540,10 @@ final Biomek runs, so they test the files as they will be:
 26. Four-digit stage numbers (item 35), added on 2026-11-30: specifications, then build. It
     changes what goes into the Biomek files (file names and the paths to them), so it comes before
     the final runs.
-27. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+27. GP_v2 names and speeds (item 36), added on 2026-12-15: specifications, then build. It changes
+    what goes into the Biomek files (names and two columns), so it comes before the final runs,
+    which use GP_v2.
+28. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a
@@ -1567,6 +1612,12 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
+  `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
+  helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:
+  export the list from `stage-list.js` and use it everywhere. Left for now to keep #160 to its topic.
+- **Shared test helpers sit in `tests/fixtures/`** (2026-12-15, #160): `gp-v1-settings.js` is
+  helper code, not fixture data. A `tests/helpers/` folder would describe it better.
 Shortcuts taken knowingly, each with what doing it properly would mean.
 - **No keyboard way to take something out of the trash** (2026-11-11, item 32): an entry can only
   be dragged out with the mouse, so someone who can't use one can't get anything back except by

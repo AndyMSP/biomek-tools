@@ -21,6 +21,14 @@
 > check is one exported function, `checkNameRule`, given what's named and an example;
 > `checkExperimentName` is it with the experiment name's words, unchanged (sections 4 to 6). Written
 > in the hands-off workflow; it becomes Final once built and tested by Andy.
+>
+> **Draft change (2026-12-15, GP_v2 speeds, roadmap item 36; ADR 0026):** `Stages.csv` has **19
+> columns**: two added at the end, `SrcAspSpeed` and `DestDispSpeed`, from each stage's
+> `sourceAspirateSpeed` and `destinationDispenseSpeed` (`stage-list.md`), empty when `null` (a mix
+> step's, Andy, 2026-12-15) and on tip-change rows. GP_v2's techniques read them as `=SrcAspSpeed`
+> and `=DestDispSpeed` (`biomek.md`). Sections 3 and 6. Nothing else in the files changes; the names
+> written are whatever the stages hold, as before. Written in the hands-off workflow; it becomes
+> Final once built, tested by Andy and run in simulation on GP_v2.
 
 ## 1. Purpose
 `file-writer.js` turns a **plan** (`docs/glossary.md`) into the files the general-purpose method
@@ -122,7 +130,13 @@ A header row and one data row.
   value.
 
 #### `Stages.csv`, the stage worklist
-A header row with the 17 columns of ADR 0007, then one row per tip change or substage, in run order.
+A header row with the 19 columns of ADR 0007 (17 until 2026-12-15; `SrcAspSpeed` and
+`DestDispSpeed` added last, ADR 0026), then one row per tip change or substage, in run order:
+
+`NewTip,TipType,LoadProbes,TransferFile,Probes,SrcTechnique,SrcLiquidType,DestTechnique,DestLiquidType,SrcLabwareType,DestLabwareType,SrcMixVolume,SrcMixTimes,SrcMixSpeed,DestMixVolume,DestMixTimes,DestMixSpeed,SrcAspSpeed,DestDispSpeed`
+
+(Biomek finds a column by its name, so the order matters only to people reading the file; the two
+new columns go last so every earlier column keeps its place, 2026-12-15.)
 - **A tip-change row** (`NewTip` 1) comes before each tip group (`docs/glossary.md`) that has stages
   with transfers. It gives `TipType`, the tip change's tip type, and `LoadProbes`, the tip change's
   probes, in ascending order, e.g. `1,2,3,4` (ADR 0007, "Tip changes"). Tip groups and their tip
@@ -146,6 +160,12 @@ A header row with the 17 columns of ADR 0007, then one row per tip change or sub
     (`transfer-designer.md`, "Mixing"), so Biomek uses the columns (`biomek.md`, "Mixing"). Where
     it isn't one of the modes, the columns follow the stage's mix just the same: whether that
     technique mixes is up to whoever chose it, since the tool can't know.
+  - `SrcAspSpeed` and `DestDispSpeed` (2026-12-15): the stage's `sourceAspirateSpeed` and
+    `destinationDispenseSpeed`, in µL/s, or empty for `null`. A mix step's are `null`
+    (`transfer-designer.md`, "Mix steps"), so its rows leave both empty, as any column a row
+    doesn't use is left empty (`biomek.md`, "Worklist-driven steps"); GP_v2's mix-only technique has
+    fixed speeds and doesn't read them (Andy, 2026-12-15). As for the mix columns, the module
+    writes what the stage holds and doesn't judge whether its technique reads it.
 
   `LoadProbes` is empty.
 
@@ -169,8 +189,9 @@ The files are **CSV** (comma-separated values): each row is one line, and each v
   such as `Stages.csv` on its own, would be read relative to some other folder; the manual always
   asks for full paths, B56358AF 22-9 and chapter 27.)
 - **Volumes** are rounded to 3 decimal places (ADR 0007) and written without trailing zeros: `10`,
-  `10.5`, `0.125`. Mix volumes and mix speeds are written the same way (a mix volume is already a
-  whole number of tenths: `108`, `89.9`); mix times are whole numbers: `3`.
+  `10.5`, `0.125`. Mix volumes, mix speeds and the two speeds (`SrcAspSpeed`, `DestDispSpeed`;
+  2026-12-15) are written the same way (a mix volume is already a whole number of tenths: `108`,
+  `89.9`); mix times are whole numbers: `3`.
 - **Quoting:** a field that contains a comma is put in double quotes, e.g. `"1,2"`, as **RFC 4180**
   (the standard that defines the CSV format) describes. No other field is quoted.
 - **Line endings:** every line ends with **CRLF**, the two characters Windows ends a line with
@@ -289,11 +310,17 @@ still pass when the deck changes (as `deck.test.js` does).
   `0`; a reservoir well's column is named with its number, e.g. `Vol_<reservoir>_5`.
 
 **`Stages.csv`**
-- The header is ADR 0007's 17 columns, in order.
+- The header is ADR 0007's 19 columns, in order, exactly the line in section 3.
 - A plan with one stage, one substage and the start tip change gives two rows: a tip-change row
-  (`1`, the tip type, the tip change's probes, then 14 empty fields) and a transfer row (`0`, the
+  (`1`, the tip type, the tip change's probes, then 16 empty fields) and a transfer row (`0`, the
   tip type, an empty `LoadProbes`, the file's absolute path, the same probes, the stage's four
-  technique and liquid-type settings, the two labware types from `DECK`, then 6 empty mix fields).
+  technique and liquid-type settings, the two labware types from `DECK`, 6 empty mix fields, then
+  the stage's `sourceAspirateSpeed` and `destinationDispenseSpeed`).
+- **Speeds** (2026-12-15): a stage made with `defaultSettings()` writes the default mode's speed in
+  both speed columns (from `config/`); a stage with the Slow mode at the source and Non-Contact at
+  the destination writes each mode's speed in its column (`modeSettings`, from `config/`); a stage
+  with speeds `150.5` and `0.125` writes `150.5` and `0.125`; a stage with a `null` speed at one
+  end (an end that isn't a mode) leaves that column empty and fills the other.
 - Probes `[1, 2]` are written `"1,2"` (quoted); probes `[1]` are written `1` (not quoted).
 - **Mixing:** a stage mixing at the source `{ share: 90, times: 3, speed: 400 }` and not at the
   destination writes its row's source mix volume (as `mix-volumes` gives it), `3` and `400` in the
@@ -304,13 +331,23 @@ still pass when the deck changes (as `deck.test.js` does).
   mix volume.
 - **A mix step** (`transfer-designer.md`, "Mix steps") is written like any stage: its row has
   `MIX_STEP_MODE`'s technique and liquid type at both ends, empty `SrcMix…` columns, and the row's
-  destination mix volume with `DEFAULT_MIX`'s times and speed in the `DestMix…` columns; its
+  destination mix volume with `DEFAULT_MIX`'s times and speed in the `DestMix…` columns, and empty
+  `SrcAspSpeed` and `DestDispSpeed` (2026-12-15); its
   Transfer From File file lists each mixed well from itself into itself, with `MIX_STEP_VOLUME` as
   its volume. (Nothing in this module changes for mix steps; the test shows they come out right.)
 - A mix speed of `150.5` is written `150.5`; a mix volume of `89.9` is written `89.9`.
 - The test written before mixing layer (b), that a stage's mixes are ignored and the mix columns
   written empty, is replaced by these tests: the behavior it checked has changed. Its plan gave a
   mix with `"Operation"`, which the transfer designer now refuses.
+- **Existing tests** (2026-12-15) that build stages with six settings or GP_v1's names build them
+  from `config/` (`defaultSettings`, `modeSettings`), with both speeds, and expect the two speed
+  columns; tests that **expect** GP_v1's names in a row (`"Operation"`, `"OperationMix"`, a mixing
+  row's `SrcTechnique` or `DestTechnique`) expect the names from `config/` instead (the mode's
+  `technique` or `mixingTechnique`); the test of the header's 17 columns checks 19. What each
+  checks doesn't change.
+- **Rounding:** a speed is rounded to 3 decimal places like a mix speed, so `0.0004` is written `0`
+  (as a mix speed of `0.0004` is). The modes' speeds are whole numbers; a test checks `0.125` is
+  written `0.125`.
 - **Probes from the tip change:** a tip change on `[1, 2, 3, 4]` gives `LoadProbes` `"1,2,3,4"`,
   and every transfer row in its group `Probes` `"1,2,3,4"`; a second tip change on `[1, 3, 5]`
   gives `"1,3,5"` in its rows.

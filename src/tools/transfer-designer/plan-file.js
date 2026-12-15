@@ -6,11 +6,13 @@
 // would never write rather than tidying it. The plan is built from an empty plan through the
 // transfer designer's own edits, so a plan made from a file is as valid as one made by editing, and
 // a file that fails any check isn't opened in part.
-// It writes format version 14, which holds each component's constituents and osmolality, the
+// It writes format version 15, which holds each component's constituents and osmolality, the
 // randomizations (each with its name, whose filler may be several wells, whose sources say whether
 // they share tips, and whose settings and tips, once run, are only their stages'), the transfer
-// tables, the mixing boxes and the well labels, each stage's settings hold its mixes and each tip
-// change its probes. It still reads version 13 files (no mixing boxes), version 12 files (randomizations without names, opening as Randomization1 …),
+// tables, the mixing boxes and the well labels, each stage's settings hold its mixes and speeds
+// (GP_v2's names) and each tip change its probes. It still reads version 14 files (GP_v1's names
+// and no speeds, translated on opening with the transfer designer's fromGpV1Settings, as are every
+// older version's settings), version 13 files (no mixing boxes), version 12 files (randomizations without names, opening as Randomization1 …),
 // version 11 files (a run randomization's settings and tips dropped on opening), version 10 files
 // (no transfer tables), version 9 files (sources without sharesTips, each opening on new tips), version 8 files (components
 // without osmolality), version 7 files (the same properties, written when a filler
@@ -60,6 +62,7 @@ import {
   setExperimentName,
   setConstituents,
   setOsmolality,
+  fromGpV1Settings,
 } from "./transfer-designer.js";
 
 // The format name every plan file holds, so a file can be recognized as one.
@@ -78,10 +81,12 @@ export const PLAN_FILE_FORMAT = "biomek-tools transfer plan";
 // transfer tables (ADR 0019); version 12 (2026-11-05) holds a run randomization's settings, tip type
 // and probes as null, its stages holding them (ADR 0012, amended), so a version 11 tool refuses such
 // a file as newer rather than with a confusing message; version 13 (2026-11-08) added each
-// randomization's name; version 14 (2026-11-11) added the mixing boxes (ADR 0025).
-export const PLAN_FILE_VERSION = 14;
+// randomization's name; version 14 (2026-11-11) added the mixing boxes (ADR 0025); version 15
+// (2026-12-15) added each stage's two speeds and GP_v2's names (ADR 0026).
+export const PLAN_FILE_VERSION = 15;
 
-// The versions this module can read: the one it writes, version 13 (plans saved from 2026-11-08 to
+// The versions this module can read: the one it writes, version 14 (plans saved from 2026-11-11 to
+// 2026-12-15, with GP_v1's names and no speeds, translated on opening), version 13 (plans saved from 2026-11-08 to
 // 2026-11-11, before mixing boxes), version 12 (plans saved from 2026-11-05 to
 // 2026-11-08, before randomizations had names), version 11 (plans saved on 2026-11-05,
 // before a randomization's settings lived only on its stages), version 10 (plans saved on 2026-11-05,
@@ -93,7 +98,7 @@ export const PLAN_FILE_VERSION = 14;
 // version 4 (plans saved from 2026-10-30 to 2026-11-01, before well labels), version 3 (plans saved
 // on 2026-10-30, before mixing), version 2 (plans saved from 2026-10-28 to 2026-10-30) and version
 // 1 (plans saved before 2026-10-28).
-const VERSIONS_READ = [PLAN_FILE_VERSION, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const VERSIONS_READ = [PLAN_FILE_VERSION, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 
 // The first version whose components hold their constituents. An older file's components are
 // { name, color } only, and open carrying nothing.
@@ -115,6 +120,13 @@ const FIRST_VERSION_WITH_STAGE_SETTINGS = 12;
 // The first version whose randomizations hold their names. An older file's (versions 6 to 12) open
 // named DEFAULT_NAME_PREFIX and their place in the file's list (plan-file.md, check 13, step 4b).
 const FIRST_VERSION_WITH_RANDOMIZATION_NAMES = 13;
+
+// The first version whose settings hold the two speeds and GP_v2's names. An older file's settings
+// (versions 1 to 14) are translated with fromGpV1Settings on opening (plan-file.md, "Version 15").
+const FIRST_VERSION_WITH_SPEEDS = 15;
+
+// The settings that hold a stage's speeds (stage-list.md): an older file's settings can't hold them.
+const SPEED_SETTINGS = ["sourceAspirateSpeed", "destinationDispenseSpeed"];
 
 // What an older file's randomization's name starts with, before its place in the list, e.g.
 // "Randomization1": the name the transfer designer gives a new randomization.
@@ -486,6 +498,9 @@ function addStages(plan, stages, version) {
     if (VERSIONS_WITHOUT_MIXES.includes(version) && isObject(settings)) {
       settings = withoutMixing(settings, index, version);
     }
+    if (version < FIRST_VERSION_WITH_SPEEDS && isObject(settings)) {
+      settings = translatedFromGpV1(settings, `stage ${index + 1}`, "stages", version);
+    }
     planSoFar = withPlace(place, () => changeStageSettings(planSoFar, id, settings));
     newIds.set(stage.id, id);
   }
@@ -521,6 +536,22 @@ function withoutMixing(settings, index, version) {
     );
   }
   return { ...settings, sourceMix: null, destinationMix: null };
+}
+
+// Returns `settings`, from a file of `version` from before the speeds (1 to 14), translated from
+// GP_v1's names with fromGpV1Settings (plan-file.md, "Version 15"). Throws if they already hold a
+// speed, naming the first in the settings' own order, with `place` (e.g. "stage 2") and `holders`
+// (e.g. "stages"): the tool never wrote a speed in such a file, so it's refused rather than dropped.
+// e.g. 'stage 2's settings have "sourceAspirateSpeed", which a version 14 file's stages don't have.'
+function translatedFromGpV1(settings, place, holders, version) {
+  const speedSetting = Object.keys(settings).find((setting) => SPEED_SETTINGS.includes(setting));
+  if (speedSetting !== undefined) {
+    refuse(
+      `${place}'s settings have ${describeValue(speedSetting)}, ` +
+        `which a version ${version} file's ${holders} don't have.`,
+    );
+  }
+  return fromGpV1Settings(settings);
 }
 
 // Throws if the stage at `index` in `stages` isn't an object with exactly an ID, a name and
@@ -755,7 +786,10 @@ function withRandomizations(plan, file, newIds) {
     }
   });
   randomizations.forEach((randomization, index) => checkSourcesForm(randomization, index, file.version));
-  const renumbered = randomizations.map((randomization) => ({
+  const translated = randomizations.map((randomization, index) =>
+    settingsAsVersion15(randomization, index, file.version),
+  );
+  const renumbered = translated.map((randomization) => ({
     ...randomization,
     sources: sourcesAsVersion10(randomization.sources, file.version),
     beforeId: randomization.beforeId === null ? null : newIds.get(randomization.beforeId),
@@ -768,6 +802,17 @@ function withRandomizations(plan, file, newIds) {
     namedAsVersion13(randomization, index, file.version),
   );
   return withPlace("randomizations", () => setRandomizations(plan, asVersion13));
+}
+
+// Check 13, step 3a: a file's randomization as version 15 holds it. In a version 6 to 14 file, its
+// settings, if an object, are refused if they hold a speed, then translated from GP_v1's names
+// (translatedFromGpV1); otherwise it's given back as it is, for the later steps.
+function settingsAsVersion15(randomization, index, version) {
+  if (version >= FIRST_VERSION_WITH_SPEEDS || !isObject(randomization.settings)) {
+    return randomization;
+  }
+  const settings = translatedFromGpV1(randomization.settings, `randomization ${index + 1}`, "randomizations", version);
+  return { ...randomization, settings };
 }
 
 // Check 13, step 4b: a file's randomization as version 13 holds it. In a version 6 to 12 file, it's

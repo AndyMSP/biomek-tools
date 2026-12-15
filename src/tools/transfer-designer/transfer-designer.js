@@ -152,8 +152,9 @@ export function setExperimentName(plan, name) {
 }
 
 // A stage's default settings: DEFAULT_PIPETTING_MODE at both ends, and no mixing, e.g.
-// { sourceTechnique: "Operation", sourceLiquidType: "Medium", destinationTechnique: …,
-//   destinationLiquidType: …, sourceMix: null, destinationMix: null }. A new object each time.
+// { sourceTechnique: "Transfer_Submerged_v1", sourceLiquidType: "Fluids", sourceAspirateSpeed: 150,
+//   destinationTechnique: …, destinationLiquidType: …, destinationDispenseSpeed: …,
+//   sourceMix: null, destinationMix: null }. A new object each time.
 // Probes aren't a stage's: each tip change chooses them (ADR 0007, "Tip changes").
 export function defaultSettings() {
   return {
@@ -185,11 +186,12 @@ export function modesFor(end) {
   return PIPETTING_MODES.filter((mode) => mode.ends.includes(end));
 }
 
-// The settings the mode called `name` gives at `end`, e.g. ("source", "Slow") →
-// { sourceTechnique: "Operation", sourceLiquidType: "Slow" }. With `mixes` true, for an end that
-// mixes, the technique is the mode's mixing one: ("source", "Slow", true) →
-// { sourceTechnique: "OperationMix", sourceLiquidType: "Slow" }. Throws if there's no such mode for
-// that end, naming the modes there are, then if `mixes` is true and the mode can't mix.
+// The settings the mode called `name` gives at `end`: its technique, liquid type and speed, e.g.
+// ("source", "Slow") → { sourceTechnique: "Transfer_Submerged_v1", sourceLiquidType: "Fluids",
+// sourceAspirateSpeed: 50 }; at the destination the speed is destinationDispenseSpeed. With `mixes`
+// true, for an end that mixes, the technique is the mode's mixing one: ("source", "Slow", true) →
+// { sourceTechnique: "Transfer_Submerged_Mix_v1", … }. Throws if there's no such mode for that end,
+// naming the modes there are, then if `mixes` is true and the mode can't mix.
 export function modeSettings(end, name, mixes = false) {
   const modes = modesFor(end);
   const mode = modes.find((candidate) => candidate.name === name);
@@ -206,15 +208,145 @@ export function modeSettings(end, name, mixes = false) {
     );
   }
   const technique = mixes ? mode.mixingTechnique : mode.technique;
-  return { [`${end}Technique`]: technique, [`${end}LiquidType`]: mode.liquidType };
+  return {
+    [`${end}Technique`]: technique,
+    [`${end}LiquidType`]: mode.liquidType,
+    [speedSettingAt(end)]: mode.speed,
+  };
+}
+
+// The name of the speed setting at `end` (stage-list.md): the sources' aspirate speed or the
+// destinations' dispense speed, since Transfer From File aspirates with the source's technique and
+// dispenses with the destination's. e.g. speedSettingAt("source") → "sourceAspirateSpeed".
+function speedSettingAt(end) {
+  return end === "source" ? "sourceAspirateSpeed" : "destinationDispenseSpeed";
 }
 
 // The name of the mode a stage's `settings` use at `end`, matching either of its techniques (with
-// or without mixing), or null if their technique and liquid type there aren't one of the modes (for
-// example, after the modes in config/ change), e.g. modeOf("source", defaultSettings()) → "Medium".
+// or without mixing), its liquid type and its speed, or null if they aren't one of the modes (for
+// example, after the modes in config/ change, or with a speed no mode has),
+// e.g. modeOf("source", defaultSettings()) → "Medium".
 export function modeOf(end, settings) {
   const mode = modeAt(end, settings);
   return mode === undefined ? null : mode.name;
+}
+
+// --- Plans made for GP_v1 (transfer-designer.md, section 3, "Plans made for GP_v1") ---
+
+// The technique and liquid type pairs GP_v1's plans held (config/ from 2026-10-28 to 2026-12-15),
+// each with what it stands for: a pipetting mode, with or without mixing ({ mode, mixes }), or a mix
+// step's end ({ mixStep: true }). A constant here, not in config/: it records what old files hold,
+// which never changes, as plan-file's format constants do. Frozen, so it can't be changed by mistake.
+export const GP_V1_NAMES = Object.freeze(
+  [
+    { technique: "Operation", liquidType: "Slow", standsFor: { mode: "Slow", mixes: false } },
+    { technique: "Operation", liquidType: "Medium", standsFor: { mode: "Medium", mixes: false } },
+    { technique: "Operation", liquidType: "Fast", standsFor: { mode: "Fast", mixes: false } },
+    { technique: "OperationMix", liquidType: "Slow", standsFor: { mode: "Slow", mixes: true } },
+    { technique: "OperationMix", liquidType: "Medium", standsFor: { mode: "Medium", mixes: true } },
+    { technique: "OperationMix", liquidType: "Fast", standsFor: { mode: "Fast", mixes: true } },
+    { technique: "NonContact", liquidType: "Medium", standsFor: { mode: "Non-Contact", mixes: false } },
+    { technique: "MixOnly2", liquidType: "Medium", standsFor: { mixStep: true } },
+  ].map((pair) => Object.freeze({ ...pair, standsFor: Object.freeze(pair.standsFor) })),
+);
+
+// The stage list's eight settings, in its order (stage-list.md, section 3): the order
+// fromGpV1Settings puts them in.
+const STAGE_SETTING_ORDER = [
+  "sourceTechnique",
+  "sourceLiquidType",
+  "sourceAspirateSpeed",
+  "destinationTechnique",
+  "destinationLiquidType",
+  "destinationDispenseSpeed",
+  "sourceMix",
+  "destinationMix",
+];
+
+// Settings saved for GP_v1 (six settings, GP_v1's names) translated to the eight-setting form,
+// end by end, so an old plan writes the files its modes now stand for (Andy, 2026-12-15). Each end
+// whose pair is in GP_V1_NAMES, and whose mode is in config/ and usable there, gets that mode's
+// settings (modeSettings), or a mix step's end MIX_STEP_MODE's names and a null speed; any other end
+// keeps its names, with a null speed. Every other property is kept, after the eight, in its order,
+// and nothing is checked: the stage list's checks, which run next, report what's wrong. Settings
+// that aren't an object, or already hold a speed, are returned unchanged. Never throws.
+// e.g. { sourceTechnique: "OperationMix", sourceLiquidType: "Slow", destinationTechnique:
+// "NonContact", destinationLiquidType: "Medium", sourceMix: {…}, destinationMix: null } → the Slow
+// mode's mixing settings at the source, Non-Contact's at the destination, the same mixes.
+export function fromGpV1Settings(settings) {
+  if (
+    !isObject(settings) ||
+    Object.hasOwn(settings, "sourceAspirateSpeed") ||
+    Object.hasOwn(settings, "destinationDispenseSpeed")
+  ) {
+    return settings;
+  }
+  // Entries, not assignment, so a property named "__proto__" (JSON can hold one) stays a property
+  // instead of setting the prototype, and the stage list still refuses it as extra.
+  const entries = Object.entries(settings).filter(
+    ([setting]) => !ENDS.some((end) => setting === `${end}Technique` || setting === `${end}LiquidType`),
+  );
+  for (const end of ENDS) {
+    entries.push(...Object.entries(gpV1EndTranslated(settings, end)));
+  }
+  return inStageSettingOrder(entries);
+}
+
+// One end of GP_v1 `settings` translated (fromGpV1Settings): its technique, liquid type and speed
+// settings, e.g. ("destination", {…NonContact, Medium…}) → { destinationTechnique:
+// "Transfer_Above_v1", destinationLiquidType: "Fluids", destinationDispenseSpeed: 150 }. An end
+// whose pair stands for nothing in config/ keeps its own technique and liquid type (only those it
+// holds) with a null speed.
+function gpV1EndTranslated(settings, end) {
+  const techniqueSetting = `${end}Technique`;
+  const liquidTypeSetting = `${end}LiquidType`;
+  const standsFor = gpV1StandsFor(settings, end);
+  if (standsFor?.mixStep) {
+    return {
+      [techniqueSetting]: MIX_STEP_MODE.technique,
+      [liquidTypeSetting]: MIX_STEP_MODE.liquidType,
+      [speedSettingAt(end)]: null,
+    };
+  }
+  const mode = standsFor === undefined ? undefined : modesFor(end).find((m) => m.name === standsFor.mode);
+  // A mixing pair whose mode can't mix in config/ counts as no mode, so this never throws.
+  if (mode !== undefined && !(standsFor.mixes && mode.mixingTechnique === null)) {
+    return modeSettings(end, standsFor.mode, standsFor.mixes);
+  }
+  const kept = {};
+  for (const setting of [techniqueSetting, liquidTypeSetting]) {
+    if (Object.hasOwn(settings, setting)) {
+      kept[setting] = settings[setting];
+    }
+  }
+  return { ...kept, [speedSettingAt(end)]: null };
+}
+
+// What `end` of GP_v1 `settings` stands for (GP_V1_NAMES' standsFor), or undefined if its own
+// technique and liquid type aren't both text and a pair in the table.
+// e.g. ("source", { sourceTechnique: "Operation", sourceLiquidType: "Fast", … }) → { mode: "Fast",
+// mixes: false }.
+function gpV1StandsFor(settings, end) {
+  const technique = Object.hasOwn(settings, `${end}Technique`) ? settings[`${end}Technique`] : undefined;
+  const liquidType = Object.hasOwn(settings, `${end}LiquidType`) ? settings[`${end}LiquidType`] : undefined;
+  if (typeof technique !== "string" || typeof liquidType !== "string") {
+    return undefined;
+  }
+  return GP_V1_NAMES.find((pair) => pair.technique === technique && pair.liquidType === liquidType)
+    ?.standsFor;
+}
+
+// Settings made from `entries` ([name, value] pairs) with the stage list's settings first, in its
+// order (those present), then every other property in the order it had, so the stage list lists
+// extras in their original order. Built with Object.fromEntries, which defines each property, so a
+// "__proto__" entry stays a property. e.g. [["probes", [1]], ["sourceMix", null],
+// ["sourceTechnique", "x"]] → { sourceTechnique: "x", sourceMix: null, probes: [1] }.
+function inStageSettingOrder(entries) {
+  const stageSettings = STAGE_SETTING_ORDER.flatMap((name) =>
+    entries.filter(([setting]) => setting === name),
+  );
+  const others = entries.filter(([setting]) => !STAGE_SETTING_ORDER.includes(setting));
+  return Object.fromEntries([...stageSettings, ...others]);
 }
 
 // --- Stages ---
@@ -379,7 +511,8 @@ function changeStageSettingsOfAnyOwner(plan, id, settings) {
 
 // Returns the plan with stage `id` mixing at `end` ("source" or "destination") as `mix`, a mix such
 // as { share: 90, times: 3, speed: 400 } or null for no mixing, and that end's technique switched to
-// its mode's mixing technique or its technique without mixing, keeping the liquid type, in one edit,
+// its mode's mixing technique or its technique without mixing, keeping the liquid type and the speed
+// (modeSettings gives the mode's own, which they are, since the end is that mode), in one edit,
 // e.g. setStageMix(plan, "2", "source", { share: 90, times: 3, speed: 400 }). If the end already
 // has that mix, the same plan is returned. Throws, in this order, if `id` isn't a stage, `end`
 // isn't an end, the end isn't one of the modes, the stage list refuses the mix, or `mix` isn't null
@@ -396,7 +529,7 @@ export function setStageMix(plan, id, end, mix) {
   const mode = modeAt(end, settings);
   if (mode === undefined) {
     throw new Error(
-      `The ${end}'s technique and liquid type aren't one of the pipetting modes, ` +
+      `The ${end}'s technique, liquid type and speed aren't one of the pipetting modes, ` +
         "so its mixing can't be switched. Choose a mode for it first.",
     );
   }
@@ -4225,14 +4358,19 @@ function checkNoRandomizationInsideMixingBox(plan, mixingBoxes) {
 // (transfer-designer.md, "Moving and copying"). Exported, so a tool can recognize copied items on
 // the system clipboard by the same text.
 export const COPIED_ITEMS_FORMAT = "biomek-tools copied items";
-export const COPIED_ITEMS_VERSION = 6;
+export const COPIED_ITEMS_VERSION = 7;
 
 // The versions of copied items this module reads: version 1 (before several filler wells), version
 // 2 (before sources sharing tips; section 3, "Copied items version 2"), version 3 (before transfer
 // tables, "Copied items version 3"), version 4 (before a randomization's settings lived on its
-// stages, "Copied items version 4"), version 5 (before mixing boxes, "Copied items version 5") and
-// the one it writes ("Copied items version 6").
-const COPIED_ITEMS_VERSIONS_READ = [1, 2, 3, 4, 5, COPIED_ITEMS_VERSION];
+// stages, "Copied items version 4"), version 5 (before mixing boxes, "Copied items version 5"),
+// version 6 (before GP_v2's names and speeds, "Copied items version 6") and the one it writes
+// ("Copied items version 7").
+const COPIED_ITEMS_VERSIONS_READ = [1, 2, 3, 4, 5, 6, COPIED_ITEMS_VERSION];
+
+// The first version of copied items whose settings have GP_v2's names and the two speeds (section 3,
+// "Copied items version 7"); older copies' settings are translated with fromGpV1Settings.
+const FIRST_COPIED_VERSION_WITH_SPEEDS = 7;
 
 // The first version of copied items that may hold mixing boxes.
 const FIRST_COPIED_VERSION_WITH_MIXING_BOXES = 6;
@@ -4416,7 +4554,7 @@ export function pasteItems(plan, copied, place) {
     const result = withPrefix(`Can't paste: item ${index + 1}: `, () =>
       pastedPiece(
         working,
-        itemAsVersion3(item, copied.version),
+        itemAsVersion7(itemAsVersion3(item, copied.version), copied.version),
         {
           randomizations: [...plan.randomizations, ...created],
           transferTables: [...plan.transferTables, ...createdTables],
@@ -5169,11 +5307,68 @@ function checkCopiedItemForm(item, number, version) {
         (owned) => hasExactly(owned, COPIED_MIX_STEP_PROPERTIES) && isStage(owned.stage) && isTips(owned.tips),
       );
   }
+  // Before version 7 no settings held a speed; settings that do hold what their version never held
+  // (section 3, "Copied items version 7").
+  if (inForm && version < FIRST_COPIED_VERSION_WITH_SPEEDS) {
+    inForm = !copiedSettingsOf(item).some(holdsSpeed);
+  }
   if (!inForm) {
     throw new Error(
       `Can't paste: item ${number} isn't a stage, tip group or randomization as the transfer designer copies them.`,
     );
   }
+}
+
+// Every settings value copied `item` (in its form) holds, in order: a stage's, each of a tip group's
+// stages', a randomization's own and each of its stages', and each of a transfer table's or mixing
+// box's stages' (section 3, "Copied items version 7"). e.g. a stage item → [its stage's settings].
+function copiedSettingsOf(item) {
+  const found = [];
+  withCopiedSettingsChanged(item, (settings) => {
+    found.push(settings);
+    return settings;
+  });
+  return found;
+}
+
+// True if `settings` is an object holding either speed setting itself, e.g.
+// holdsSpeed({ sourceAspirateSpeed: 150 }) → true, holdsSpeed(null) → false.
+function holdsSpeed(settings) {
+  return (
+    isObject(settings) &&
+    (Object.hasOwn(settings, "sourceAspirateSpeed") || Object.hasOwn(settings, "destinationDispenseSpeed"))
+  );
+}
+
+// Copied `item` (in its form), as a version 7 item: if copied items `version` is older, every
+// settings value it holds translated with fromGpV1Settings, so a copy made for GP_v1 pastes with the
+// modes it had; anything else is given back as it is.
+function itemAsVersion7(item, version) {
+  if (version >= FIRST_COPIED_VERSION_WITH_SPEEDS) {
+    return item;
+  }
+  return withCopiedSettingsChanged(item, fromGpV1Settings);
+}
+
+// Copied `item` (in its form) with `change` applied to each settings value it holds (copiedSettingsOf
+// lists the places), as a new item; `item` itself isn't changed.
+// e.g. withCopiedSettingsChanged(stageItem, fromGpV1Settings).
+function withCopiedSettingsChanged(item, change) {
+  // A copied stage { name, settings, transfers } with its settings changed.
+  const stageChanged = (stage) => ({ ...stage, settings: change(stage.settings) });
+  // An owned stage { stage, tips, … } with its stage's settings changed.
+  const ownedChanged = (owned) => ({ ...owned, stage: stageChanged(owned.stage) });
+  if (item.kind === "stage") {
+    return { ...item, stage: stageChanged(item.stage) };
+  }
+  if (item.kind === "tipGroup") {
+    return { ...item, stages: item.stages.map(stageChanged) };
+  }
+  if (item.kind === "randomization") {
+    const randomization = { ...item.randomization, settings: change(item.randomization.settings) };
+    return { ...item, randomization, stages: item.stages.map(ownedChanged) };
+  }
+  return { ...item, stages: item.stages.map(ownedChanged) };
 }
 
 // Copied `item`, in its form for copied items `version`, as a version 3 item: a version 1 or 2
@@ -7023,14 +7218,18 @@ function nearestOfKind(plan, newPlace, isOfKind) {
 }
 
 // The default mix step settings, for a mix step with no other to copy: MIX_STEP_MODE's technique and
-// liquid type at both ends, no source mix, and DEFAULT_MIX at the destination, since MixOnly2 mixes
-// at the dispense end (transfer-designer.md, "Mix steps"). A new object each time.
+// liquid type at both ends, no speeds (its technique has fixed speeds of its own, so the speed
+// columns are left empty; Andy, 2026-12-15), no source mix, and DEFAULT_MIX at the destination,
+// since that technique mixes at the dispense end (transfer-designer.md, "Mix steps"). A new object
+// each time.
 function defaultMixStepSettings() {
   return {
     sourceTechnique: MIX_STEP_MODE.technique,
     sourceLiquidType: MIX_STEP_MODE.liquidType,
+    sourceAspirateSpeed: null,
     destinationTechnique: MIX_STEP_MODE.technique,
     destinationLiquidType: MIX_STEP_MODE.liquidType,
+    destinationDispenseSpeed: null,
     sourceMix: null,
     destinationMix: { ...DEFAULT_MIX },
   };
@@ -7100,7 +7299,8 @@ function stageNamedInText(plan, id) {
 }
 
 // Throws if stage `id`'s new `settings` break a mix step rule (transfer-designer.md, "Mix steps"),
-// checked in this order: MIX_STEP_MODE's technique at one end only; a mix step with a source mix;
+// checked in this order: MIX_STEP_MODE's technique at one end only; a mix step with a speed (the
+// source's checked first); a mix step with a source mix;
 // a mix step without a destination mix; a stage with transfers changing kind (a transfer stage
 // becoming a mix step, or the reverse). A stage without transfers may change kind, since a plan
 // file gives its stages their settings before their transfers.
@@ -7109,6 +7309,9 @@ function stageNamedInText(plan, id) {
 function checkMixStepSettings(plan, id, settings) {
   checkMixStepTechniqueAtBothEndsOrNeither(settings);
   const becomesMixStep = isMixStepSettings(settings);
+  if (becomesMixStep) {
+    checkMixStepHasNoSpeeds(settings);
+  }
   if (becomesMixStep && settings.sourceMix !== null) {
     throw new Error("A mix step mixes after dispensing only, so it can't have a source mix.");
   }
@@ -7124,6 +7327,24 @@ function checkMixStepSettings(plan, id, settings) {
   }
 }
 
+// Throws if a mix step's `settings` give a speed at either end, the source checked first: its
+// technique has fixed speeds of its own (transfer-designer.md, "Mix steps"). e.g. a source aspirate
+// speed of 150 throws "A mix step's technique has its own speeds, so its source aspirate speed must
+// be null, but it's 150."
+function checkMixStepHasNoSpeeds(settings) {
+  for (const [setting, words] of [
+    ["sourceAspirateSpeed", "source aspirate speed"],
+    ["destinationDispenseSpeed", "destination dispense speed"],
+  ]) {
+    if (settings[setting] !== null) {
+      throw new Error(
+        `A mix step's technique has its own speeds, so its ${words} must be null, but it's ` +
+          `${describeValue(settings[setting])}.`,
+      );
+    }
+  }
+}
+
 // Throws if MIX_STEP_MODE's technique, which only mixes, is used at one end of `settings` only.
 function checkMixStepTechniqueAtBothEndsOrNeither(settings) {
   const atEnds = ENDS.filter((end) => settings[`${end}Technique`] === MIX_STEP_MODE.technique);
@@ -7136,13 +7357,14 @@ function checkMixStepTechniqueAtBothEndsOrNeither(settings) {
 }
 
 // The pipetting mode that a stage's `settings` use at `end`: the mode for that end whose liquid type
-// is the end's and whose technique, or mixing technique, is the end's; undefined if none is. The
-// configuration's tests make sure at most one matches.
+// and speed are the end's and whose technique, or mixing technique, is the end's; undefined if none
+// is. The configuration's tests make sure at most one matches.
 function modeAt(end, settings) {
   const technique = settings[`${end}Technique`];
   return modesFor(end).find(
     (mode) =>
       mode.liquidType === settings[`${end}LiquidType`] &&
+      mode.speed === settings[speedSettingAt(end)] &&
       (mode.technique === technique || mode.mixingTechnique === technique),
   );
 }
@@ -7151,8 +7373,9 @@ function modeAt(end, settings) {
 // is one of the modes mixes exactly when its technique is that mode's mixing technique
 // (transfer-designer.md, section 3, "Mixing"). An end that isn't one of the modes isn't checked,
 // since the tool can't know whether its technique mixes.
-// e.g. a source mixing with Medium's "Operation" throws 'The source mixes, so its technique must be
-// "OperationMix" (Medium's technique for mixing), but it's "Operation".'
+// e.g. a source mixing with Medium's "Transfer_Submerged_v1" throws 'The source mixes, so its
+// technique must be "Transfer_Submerged_Mix_v1" (Medium's technique for mixing), but it's
+// "Transfer_Submerged_v1".'
 function checkMixingMatches(settings, end) {
   const mode = modeAt(end, settings);
   if (mode === undefined) {

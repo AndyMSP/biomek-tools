@@ -21,13 +21,15 @@
 // (Andy, 2026-10-29). It must be a mix the stage list accepts (stage-list.md).
 export const DEFAULT_MIX = { share: 90, times: 3, speed: 400 };
 
-// The technique and liquid type of a mix step, at both ends: MixOnly2, Andy's technique that only
-// mixes, at the dispense end (ADR 0007, "Mixing"). Its liquid type doesn't matter, since every mix
-// speed comes from the worklist (Andy, 2026-10-29). Both are names, exactly as in Biomek Software;
+// The technique and liquid type of a mix step, at both ends: Mix_Only_v1, GP_v2's technique that only
+// mixes, at the dispense end (ADR 0007, "Mixing"; formerly MixOnly2 with Medium, renamed in the GP_v2
+// Biomek project, Andy, 2026-12-15). Its liquid type doesn't matter, since every mix speed comes from
+// the worklist and its other speeds are fixed in the technique (Andy, 2026-10-29 and 2026-12-15), so
+// a mix step gives no aspirate or dispense speed. Both are names, exactly as in Biomek Software;
 // the liquid type follows Biomek's rule (letters, digits and underscores, starting with a letter;
 // B56358AF, 9-4); and the technique is none of the pipetting modes' techniques or mixing techniques
 // (config/pipetting-modes.js), so a mix step is never read as a mode.
-export const MIX_STEP_MODE = { technique: "MixOnly2", liquidType: "Medium" };
+export const MIX_STEP_MODE = { technique: "Mix_Only_v1", liquidType: "Fluids" };
 
 // A mixed well's transfer volume, in µL: each well a mix step mixes is a transfer from the well into
 // itself of this volume, since a worklist row needs a transfer to mix at. A placeholder: 1 (Andy,

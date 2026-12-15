@@ -151,10 +151,12 @@ know what spills, so it tracks the well's contents as if the liquid had fit.
 
 **Pipetting mode**
 What the user chooses for how one end of a stage pipettes, such as "Slow" at the sources and
-"Non-Contact" at the destinations. Each pipetting mode stands for one Biomek technique and one
-liquid type (`docs/domain/biomek.md`), which are what the stage's settings hold. The liquid type
-needn't match the liquid moved: it sets things such as syringe speeds, so it's part of how to
-pipette. Some pipetting modes suit only one end; Non-Contact, for example, is for dispensing only.
+"Non-Contact" at the destinations. Each pipetting mode stands for one Biomek technique, one
+liquid type and one speed (`docs/domain/biomek.md`), which are what the stage's settings hold: the
+speed is the aspirate speed at the sources and the dispense speed at the destinations, in µL/s
+(ADR 0026). The liquid type needn't match the liquid moved: it's part of how to pipette, not a
+description of the liquid. Some pipetting modes suit only one end; Non-Contact, for example, is for
+dispensing only.
 
 **Plan**
 Everything the tools hold about one experiment's liquid handling: its experiment name, its
