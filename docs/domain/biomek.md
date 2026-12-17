@@ -418,6 +418,10 @@ Its aspirate is a little different from `Transfer_Submerged_v1`'s (details not y
 reads its speed from `=SrcAspSpeed`, so Slow, Medium and Fast still apply at the source. **It can't
 mix** at either end.
 
+**T1 to T5** *(Andy, 2026-12-17)*: techniques named exactly `T1` … `T5`, each used at both ends of a
+mix step's row in place of `Mix_Only_v1`. They aspirate and dispense with values fixed in the
+technique and read **no worklist variables**. What each does isn't recorded here yet.
+
 **Renaming a template in place breaks its techniques' link to it:** a technique stores its template
 by name, and after the rename Operation showed the first template in the list instead. Every
 technique was repointed by hand and checked in the export.

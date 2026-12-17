@@ -1624,6 +1624,13 @@ final Biomek runs, so they test the files as they will be:
   translated too; `FORMER_TECHNIQUES` as the general answer to item 36's open question about `_v1`
   names, with an ADR; Andy's choice of refusing such old plans on opening (asked 2026-12-16) instead
   of at writing.
+- **Mix step types as a quick change** (Andy, 2026-12-17; same branch, #161; to be reviewed more
+  thoroughly later). A mix step's type (Standard, T1 to T5; `MIX_STEP_TYPES` in `config/mixing.js`)
+  is stored as its technique at both ends; a menu in the mix step's box and in the mixing wizard.
+  Shortcuts: short notes only (`transfer-designer.md`, "Mix step types"; one paragraph of the page
+  specification), no separate review, no tutorial or REPL update. A T row still writes the mix
+  columns and the mix volume checks still apply, though a T technique reads neither; whether the
+  mixed well's placeholder transfer volume matters to a T technique isn't known (ADR 0007).
 - **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
   `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
   helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:

@@ -2561,7 +2561,11 @@ Contains rows fit; section 15), so its menus show their whole names, such as `No
   as rows, each labeled once at the left (Andy, 2026-10-29: simpler and less cluttered, with no
   information lost). It has two rows. **Mode**: in each column a menu of the pipetting modes
   for that end (`modesFor`), choosing one setting that end's technique, liquid type and speed
-  (the speed since 2026-12-15, roadmap item 36; nothing shown on the page changes)
+  (the speed since 2026-12-15, roadmap item 36; nothing shown on the page changes). **Quick change
+  (2026-12-17):** a mix step's box also has **Type of mix**, a menu of `MIX_STEP_TYPES` (Standard,
+  T1 to T5); under a T type the note says "Runs T3 in each well, as set in Biomek." instead of the
+  mix; Save sets it (`setMixStepType`). The mixing wizard has the same menu, as a section "Type of
+  mix" after "3 · Tips", given to every mix step it makes or updates
   (`modeSettings`, with `mixes` `true` when that end's Mix is checked, so it keeps mixing; a mode
   that can't mix unchecks it, below); if the stage's settings at that end aren't one of the modes, its menu shows
   `(not one of the modes)` first. The menus' accessible names are `Aspirate mode` and `Dispense

@@ -20,6 +20,7 @@ import { TIP_TYPES, DEFAULT_PROBE_COUNT } from "../../../config/tip-types.js";
 import {
   DEFAULT_MIX as CONFIGURED_DEFAULT_MIX,
   MIX_STEP_MODE,
+  MIX_STEP_TYPES,
   MIX_STEP_VOLUME,
   MIX_VOLUME_TOLERANCE,
 } from "../../../config/mixing.js";
@@ -436,6 +437,50 @@ export function addMixStepWithNewTips(plan, beforeId) {
 // e.g. isMixStep(plan, "2") → true.
 export function isMixStep(plan, id) {
   return plan.stageList.has(id) && isMixStepSettings(plan.stageList.get(id).settings);
+}
+
+// QUICK CHANGE (Andy, 2026-12-17): the name of mix step `id`'s type of mix (MIX_STEP_TYPES), e.g.
+// "Standard" or "T3". Throws if `id` isn't a mix step.
+export function mixStepType(plan, id) {
+  checkIsMixStep(plan, id);
+  return mixStepTypeWithTechnique(plan.stageList.get(id).settings.sourceTechnique).name;
+}
+
+// QUICK CHANGE (Andy, 2026-12-17): the plan with mix step `id` given the type of mix called `name`
+// (MIX_STEP_TYPES): its technique at both ends, everything else kept. Gives back the same plan if
+// it's that type already. Throws if `id` isn't a mix step, it's a mixing box's (its type changes in
+// the box), or `name` isn't a type.
+export function setMixStepType(plan, id, name) {
+  checkIsMixStep(plan, id);
+  if (mixingBoxOwning(plan, id) !== null) {
+    throw new Error(`${stageNamed(plan, id)}, is part of a mixing box: change its type of mix in the box.`);
+  }
+  const technique = checkedMixStepTypeTechnique(name);
+  const { settings } = plan.stageList.get(id);
+  if (settings.sourceTechnique === technique) {
+    return plan;
+  }
+  return changeStageSettings(plan, id, { ...settings, sourceTechnique: technique, destinationTechnique: technique });
+}
+
+// Throws unless stage `id` is a mix step.
+function checkIsMixStep(plan, id) {
+  if (!isMixStep(plan, id)) {
+    throw new Error(`There's no mix step ${describeValue(id)} in the plan.`);
+  }
+}
+
+// The technique of the mix step type called `name` (MIX_STEP_TYPES). Throws if there's none, e.g.
+// 'The type of mix must be one of "Standard", "T1", … but got "T9".'
+function checkedMixStepTypeTechnique(name) {
+  const type = MIX_STEP_TYPES.find((candidate) => candidate.name === name);
+  if (type === undefined) {
+    throw new Error(
+      `The type of mix must be one of ${listNames(MIX_STEP_TYPES.map((candidate) => candidate.name))}, ` +
+        `but got ${describeValue(name)}.`,
+    );
+  }
+  return type.technique;
 }
 
 // Returns the plan with mix step `id` mixing each of `wells` (each { labware, well }, on the deck)
@@ -3646,6 +3691,9 @@ export const SAME_SHARE_ALLOWANCE = 0.000001;
 // Every property of a mixing box, as setMixingBoxes takes them, and of a mixing box's draft.
 const MIXING_BOX_PROPERTIES = ["id", "way", "stages"];
 const MIXING_DRAFT_PROPERTIES = ["way", "wells", "tipType", "probes"];
+// QUICK CHANGE (2026-12-17): a draft may also hold `type`, a mix step type's name (MIX_STEP_TYPES);
+// without it, "Standard".
+const MIXING_DRAFT_PROPERTIES_WITH_TYPE = [...MIXING_DRAFT_PROPERTIES, "type"];
 
 // What a refusal says when an edit would put something inside a mixing box, or take its first mix
 // step's tips (section 5).
@@ -3729,7 +3777,8 @@ export function updateMixingBox(plan, id, draft) {
   checkMixingDraftCanMake(checked);
   const first = mixingBox.stages[0];
   const groups = groupsForDraft(plan, checked, first);
-  if (mixingBoxMatches(plan, mixingBox, groups) && sameDraftTips(checked, mixingBoxDraft(plan, id)) && checked.way === mixingBox.way) {
+  const current = mixingBoxDraft(plan, id);
+  if (mixingBoxMatches(plan, mixingBox, groups) && sameDraftTips(checked, current) && checked.way === mixingBox.way && checked.type === current.type) {
     return plan;
   }
   const order = plan.stageOrder;
@@ -3803,7 +3852,8 @@ export function mixingBoxDraft(plan, id) {
   const mixingBox = checkMixingBoxExists(plan, id);
   const wells = sortedInProbeOrder(mixingBox.stages.flatMap((stage) => mixedWellsOf(plan, stage)));
   const tips = tipsInUseAt(plan, mixingBox.stages[0]);
-  return { way: mixingBox.way, wells, tipType: tips.tipType, probes: [...tips.probes] };
+  const type = mixStepTypeWithTechnique(plan.stageList.get(mixingBox.stages[0]).settings.sourceTechnique);
+  return { way: mixingBox.way, wells, tipType: tips.tipType, probes: [...tips.probes], type: type.name };
 }
 
 // The components a mixing box's mix step `stageId` mixes: the names its wells hold just before the
@@ -3859,7 +3909,7 @@ export function setMixingBoxes(plan, mixingBoxes) {
 // then the probes. Its wells are copied as { labware, well }, in the order given; its probes
 // smallest first.
 function checkedMixingDraft(draft) {
-  if (!hasExactly(draft, MIXING_DRAFT_PROPERTIES)) {
+  if (!hasExactly(draft, MIXING_DRAFT_PROPERTIES) && !hasExactly(draft, MIXING_DRAFT_PROPERTIES_WITH_TYPE)) {
     throw new Error(
       `A mixing box's draft must be an object with exactly ${listNamesWithAnd(MIXING_DRAFT_PROPERTIES)}, ` +
         `but got ${describeValue(draft)}.`,
@@ -3877,11 +3927,14 @@ function checkedMixingDraft(draft) {
   checkNoWellTwice(wells, (where) => `${where} is a well to mix twice. List each once.`);
   checkTipType(draft.tipType);
   checkProbes(draft.probes);
+  const type = Object.hasOwn(draft, "type") ? draft.type : MIX_STEP_TYPES[0].name;
+  checkedMixStepTypeTechnique(type);
   return {
     way: draft.way,
     wells: wells.map(endOf),
     tipType: draft.tipType,
     probes: [...draft.probes].sort((a, b) => a - b),
+    type,
   };
 }
 
@@ -4056,7 +4109,7 @@ function withMixStepsAdded(plan, groups, draft, beforeId) {
     adding = withParts(added.plan, {
       stageList: added.plan.stageList.rename(id, `Mix ${index + 1} of ${groups.length}`),
     });
-    adding = changeStageSettingsOfAnyOwner(adding, id, defaultMixStepSettings());
+    adding = changeStageSettingsOfAnyOwner(adding, id, defaultMixStepSettings(checkedMixStepTypeTechnique(draft.type ?? MIX_STEP_TYPES[0].name)));
     adding = withOwnTipsAt(adding, id, { tipType: draft.tipType, probes: draft.probes });
     for (const end of group.wells) {
       adding = addTransferChecked(adding, mixedWellTransfer(id, end), false);
@@ -4082,9 +4135,11 @@ function mixingBoxMatches(plan, mixingBox, groups) {
   );
 }
 
-// True if a stage's `settings` are the default mix step settings, as config/mixing.js now gives them.
+// True if a stage's `settings` are the default mix step settings, as config/mixing.js now gives them,
+// for the mix step type its technique is (quick change 2026-12-17; Standard's if it's none).
 function hasDefaultMixStepSettings(settings) {
-  const defaults = defaultMixStepSettings();
+  const type = mixStepTypeWithTechnique(settings.sourceTechnique) ?? MIX_STEP_TYPES[0];
+  const defaults = defaultMixStepSettings(type.technique);
   return Object.keys(defaults).every((name) =>
     name.endsWith("Mix") ? sameMix(settings[name], defaults[name]) : settings[name] === defaults[name],
   );
@@ -7242,12 +7297,14 @@ function nearestOfKind(plan, newPlace, isOfKind) {
 // columns are left empty; Andy, 2026-12-15), no source mix, and DEFAULT_MIX at the destination,
 // since that technique mixes at the dispense end (transfer-designer.md, "Mix steps"). A new object
 // each time.
-function defaultMixStepSettings() {
+// `technique` is the mix step type's technique (MIX_STEP_TYPES; quick change 2026-12-17), Standard's
+// when not given.
+function defaultMixStepSettings(technique = MIX_STEP_MODE.technique) {
   return {
-    sourceTechnique: MIX_STEP_MODE.technique,
+    sourceTechnique: technique,
     sourceLiquidType: MIX_STEP_MODE.liquidType,
     sourceAspirateSpeed: null,
-    destinationTechnique: MIX_STEP_MODE.technique,
+    destinationTechnique: technique,
     destinationLiquidType: MIX_STEP_MODE.liquidType,
     destinationDispenseSpeed: null,
     sourceMix: null,
@@ -7255,14 +7312,25 @@ function defaultMixStepSettings() {
   };
 }
 
-// True if a stage's `settings` are a mix step's: MIX_STEP_MODE's technique and liquid type at both
-// ends, whatever its mixes.
+// True if a stage's `settings` are a mix step's: one mix step type's technique (MIX_STEP_TYPES; quick
+// change 2026-12-17) at both ends, the same at each, and MIX_STEP_MODE's liquid type, whatever its
+// mixes.
 function isMixStepSettings(settings) {
-  return ENDS.every(
-    (end) =>
-      settings[`${end}Technique`] === MIX_STEP_MODE.technique &&
-      settings[`${end}LiquidType`] === MIX_STEP_MODE.liquidType,
+  return (
+    isMixStepTechnique(settings.sourceTechnique) &&
+    settings.destinationTechnique === settings.sourceTechnique &&
+    ENDS.every((end) => settings[`${end}LiquidType`] === MIX_STEP_MODE.liquidType)
   );
+}
+
+// True if `technique` is one of MIX_STEP_TYPES' techniques, e.g. "T1" → true.
+function isMixStepTechnique(technique) {
+  return MIX_STEP_TYPES.some((type) => type.technique === technique);
+}
+
+// The mix step type (MIX_STEP_TYPES) whose technique is `technique`, or undefined.
+function mixStepTypeWithTechnique(technique) {
+  return MIX_STEP_TYPES.find((type) => type.technique === technique);
 }
 
 // True if `transfer` is a mixed well: from a well into itself, of MIX_STEP_VOLUME.
@@ -7365,13 +7433,20 @@ function checkMixStepHasNoSpeeds(settings) {
   }
 }
 
-// Throws if MIX_STEP_MODE's technique, which only mixes, is used at one end of `settings` only.
+// Throws if a mix step type's technique (MIX_STEP_TYPES), which only mixes, is used at one end of
+// `settings` only, or two different ones at the two ends (quick change 2026-12-17).
 function checkMixStepTechniqueAtBothEndsOrNeither(settings) {
-  const atEnds = ENDS.filter((end) => settings[`${end}Technique`] === MIX_STEP_MODE.technique);
+  const atEnds = ENDS.filter((end) => isMixStepTechnique(settings[`${end}Technique`]));
   if (atEnds.length === 1) {
     throw new Error(
-      `${describeValue(MIX_STEP_MODE.technique)} only mixes, so it's used at both ends of a mix ` +
+      `${describeValue(settings[`${atEnds[0]}Technique`])} only mixes, so it's used at both ends of a mix ` +
         `step or at neither.`,
+    );
+  }
+  if (atEnds.length === 2 && settings.sourceTechnique !== settings.destinationTechnique) {
+    throw new Error(
+      `A mix step uses one type of mix at both ends, but got ${describeValue(settings.sourceTechnique)} ` +
+        `and ${describeValue(settings.destinationTechnique)}.`,
     );
   }
 }

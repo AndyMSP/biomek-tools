@@ -19,6 +19,7 @@ import {
   DEFAULT_MIX,
   MIX_STEP_MODE,
   MIX_STEP_VOLUME,
+  MIX_STEP_TYPES,
 } from "../../../config/mixing.js";
 import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE, PAIRED_SOURCE_TECHNIQUES } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
@@ -32,6 +33,7 @@ import {
   addStage,
   addMixStep,
   mixWells,
+  setMixStepType,
   renameStage,
   setStageMix,
   addTransfer,
@@ -532,6 +534,18 @@ describe("file-writer", () => {
     // The speed of the mode called `name`, as the file writes it, e.g. "Slow" → "50".
     const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
     assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
+  });
+
+  test("mix step types (quick change, 2026-12-17): a T1 mix step writes T1 at both ends, with the mix step's liquid type and the same mix columns as Standard", () => {
+    const { plan: withStep, id } = addMixStep(withTransfersIn(planWithStages(1), ["1"]), null);
+    const mixed = mixWells(withStep, id, [well(PLATE, "A1")]);
+    const standardRow = rowsOf(fileNamed(write(mixed), "Stages.csv")).find((row) => row.SrcTechnique === MIX_STEP_TYPES[0].technique);
+    const t1 = MIX_STEP_TYPES[1];
+    const rows = rowsOf(fileNamed(write(setMixStepType(mixed, id, t1.name)), "Stages.csv"));
+    const row = rows.find((candidate) => candidate.SrcTechnique === t1.technique);
+    assert.notEqual(row, undefined);
+    assert.equal(row.DestTechnique, t1.technique);
+    assert.deepEqual({ ...row, SrcTechnique: "", DestTechnique: "" }, { ...standardRow, SrcTechnique: "", DestTechnique: "" });
   });
 
   test("paired techniques (quick change, 2026-12-16): a Non-Contact destination writes its paired technique as SrcTechnique, keeping the source's speed", () => {

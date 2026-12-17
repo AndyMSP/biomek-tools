@@ -18,7 +18,7 @@ import { COMPONENT_COLORS } from "../../../config/component-colors.js";
 import { DEFAULT_TRANSFER_VOLUME, DEFAULT_FILL_VOLUME } from "../../../config/default-volumes.js";
 import { SOURCES_SHOWN } from "../../../config/randomizations.js";
 import { TIP_TYPES, MIX_VOLUME_LIMITS } from "../../../config/tip-types.js";
-import { MIN_MIX_VOLUME } from "../../../config/mixing.js";
+import { MIN_MIX_VOLUME, MIX_STEP_TYPES } from "../../../config/mixing.js";
 import { DELETE_ANIMATION_MS } from "../../../config/animations.js";
 import { BASE_FOLDER, BASE_FOLDER_PICKER_START } from "../../../config/paths.js";
 import { RECORDS_FOLDER, WELL_MAP_SUFFIX, PLAN_FILE_SUFFIX } from "../../../config/records.js";
@@ -68,6 +68,8 @@ import {
   addStageWithNewTips,
   addMixStepWithNewTips,
   isMixStep,
+  mixStepType,
+  setMixStepType,
   mixWells,
   unmixWell,
   renameStage,
@@ -6267,7 +6269,7 @@ function openNewMixingWizard(beforeId, toPlace, seamIndex) {
     beforeId,
     toPlace,
     seamIndex,
-    draft: { way: MIXING_WAYS[0], wells: [], tipType: tips.tipType, probes: [...tips.probes] },
+    draft: { way: MIXING_WAYS[0], wells: [], tipType: tips.tipType, probes: [...tips.probes], type: MIX_STEP_TYPES[0].name },
   });
 }
 
@@ -6437,6 +6439,7 @@ function createMixingWizard(plan) {
     createWellsToMixSection(plan),
     createHowToMixSection(),
     createTipsSection(),
+    createMixTypeSection(),
     createMakesSection(plan, groups),
   );
   panel.append(header, body, createMixingWizardFooter(plan));
@@ -6529,6 +6532,29 @@ function createTipsSection() {
   const line = createElement("div", "", "mixing-wizard-line");
   line.append(tipType, createElement("span", "on", "mixing-wizard-on"), probes);
   return createWizardSection("3 · Tips", line);
+}
+
+// QUICK CHANGE (Andy, 2026-12-17): Type of mix, a menu of MIX_STEP_TYPES, given to every mix step
+// the wizard makes.
+function createMixTypeSection() {
+  const { draft } = mixingWizard;
+  const menu = createMixTypeMenu(draft.type, "mixing-type", (name) => {
+    draft.type = name;
+    mixingDraftChanged();
+  });
+  return createWizardSection("Type of mix", menu);
+}
+
+// QUICK CHANGE (2026-12-17): a menu of the mix step types (MIX_STEP_TYPES), `chosen` selected, that
+// calls `onChoose` with the name chosen. `focusKey` keeps its focus when the page is redrawn.
+function createMixTypeMenu(chosen, focusKey, onChoose) {
+  const menu = withFocusKey(document.createElement("select"), focusKey);
+  menu.setAttribute("aria-label", "Type of mix");
+  for (const type of MIX_STEP_TYPES) {
+    menu.append(new Option(type.name, type.name, false, type.name === chosen));
+  }
+  menu.addEventListener("change", () => onChoose(menu.value));
+  return menu;
 }
 
 // The probes named as the wizard names them (section 7, "3 · Tips"): "3 probes" for the first 3,
@@ -10620,8 +10646,9 @@ function originalFor(plan, kind, key) {
     };
   }
   if (kind === "stage" && isMixStep(plan, key)) {
-    // A mix step's box edits only its name (section 10).
-    return { name: plan.stageList.get(key).name, mixStep: true };
+    // A mix step's box edits its name (section 10) and, since the quick change of 2026-12-17, its
+    // type of mix.
+    return { name: plan.stageList.get(key).name, mixStep: true, type: mixStepType(plan, key) };
   }
   if (kind === "stage") {
     const { name, settings } = plan.stageList.get(key);
@@ -10665,7 +10692,8 @@ function isBoxDirty() {
       draft.aspirate !== original.aspirate ||
       draft.dispense !== original.dispense ||
       draft.aspirateMix !== original.aspirateMix ||
-      draft.dispenseMix !== original.dispenseMix
+      draft.dispenseMix !== original.dispenseMix ||
+      draft.type !== original.type
     );
   }
   return (
@@ -10980,7 +11008,19 @@ function mixStepBoxFields(plan) {
   }
   const volume = transfersIn(plan, id).length === 0 ? " (no wells yet)" : mixVolumeText(plan, id, "destination");
   const note = `Mixes each well: ${mix.share}% of the well${volume}, ${countOf(mix.times, "time")}, at ${mix.speed} µL/s.`;
-  return [nameField, createElement("p", note, "note mix-step-note")];
+  // Quick change, 2026-12-17: the type of mix; a T type does what its technique says instead.
+  const typeField = createElement("label", "", "field");
+  typeField.append(
+    createElement("span", "Type of mix", "field-name"),
+    createMixTypeMenu(editingBox.draft.type, "mix-step-type", (name) => {
+      editingBox.draft.type = name;
+      redrawEditingBox();
+    }),
+  );
+  const shown = editingBox.draft.type === MIX_STEP_TYPES[0].name
+    ? createElement("p", note, "note mix-step-note")
+    : createElement("p", `Runs ${editingBox.draft.type} in each well, as set in Biomek.`, "note mix-step-note");
+  return [nameField, typeField, shown];
 }
 
 // The two ends of a stage as the box shows them: the logic's end, the draft's names for that end's
@@ -11399,8 +11439,8 @@ function saveStageDraft(plan, id, draft) {
   const stage = plan.stageList.get(id);
   const saved = draft.name === stage.name ? plan : renameStage(plan, id, draft.name);
   if (draft.mixStep === true) {
-    // A mix step's box changes only its name (section 10).
-    return saved;
+    // A mix step's box changes its name (section 10) and its type of mix (quick change, 2026-12-17).
+    return setMixStepType(saved, id, draft.type);
   }
   const settings = { ...stage.settings };
   for (const boxEnd of BOX_ENDS) {
