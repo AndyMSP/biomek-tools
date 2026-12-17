@@ -411,6 +411,13 @@ project's export after the changes.)*
 liquid type, and is on every well in Instrument Setup. Water (Beckman's) remains, unused. ("Default"
 isn't allowed as a liquid type name, so Fluids keeps its name.)
 
+**Transfer_Above_v2** *(Andy, 2026-12-16)*: replaces `Transfer_Above_v1`, which will be deleted. It
+removes the pause between dispense and blowout. It **must be used at both ends of a row**, aspirate
+and dispense: a Non-Contact row says `Transfer_Above_v2` as both `SrcTechnique` and `DestTechnique`.
+Its aspirate is a little different from `Transfer_Submerged_v1`'s (details not yet recorded), and
+reads its speed from `=SrcAspSpeed`, so Slow, Medium and Fast still apply at the source. **It can't
+mix** at either end.
+
 **Renaming a template in place breaks its techniques' link to it:** a technique stores its template
 by name, and after the rename Operation showed the first template in the list instead. Every
 technique was repointed by hand and checked in the export.

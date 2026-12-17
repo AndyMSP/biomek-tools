@@ -344,6 +344,16 @@ settings of the stage list (`stage-list.md`), in its order: the two new ones are
 - Why a new version: a version 14 tool would refuse the speeds with a stage-list message that
   doesn't say the file is newer, and a version 15 tool must know whether to translate (ADR 0010).
 
+### Former technique names
+(QUICK CHANGE, Draft, Andy, 2026-12-16; roadmap, "Technical debt".) Opening a file of **any**
+version, each stage's settings and each randomization's settings (when an object) have any
+technique Biomek has renamed replaced by its new name, at either end, with the transfer designer's
+`withCurrentTechniques` and `config/pipetting-modes.js`'s `FORMER_TECHNIQUES` (today
+`Transfer_Above_v1` → `Transfer_Above_v2`). It runs after the GP_v1 translation (check 6; check 13,
+step 3a) and before the stage list's checks; nothing else changes and no version changes. Test: a
+version 15 file whose Non-Contact stage names `Transfer_Above_v1` opens as Non-Contact with
+`Transfer_Above_v2`. Copied items aren't translated (Technical debt).
+
 ### Checks on opening
 Opening a file checks, in this order:
 1. **The text is JSON**, and holds an object.

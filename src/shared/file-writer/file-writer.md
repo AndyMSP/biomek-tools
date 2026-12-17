@@ -160,6 +160,19 @@ new columns go last so every earlier column keeps its place, 2026-12-15.)
     (`transfer-designer.md`, "Mixing"), so Biomek uses the columns (`biomek.md`, "Mixing"). Where
     it isn't one of the modes, the columns follow the stage's mix just the same: whether that
     technique mixes is up to whoever chose it, since the tool can't know.
+  - **Paired techniques** (QUICK CHANGE, Draft, Andy, 2026-12-16; roadmap, "Technical debt"): when
+    a stage's `destinationTechnique` is a key of `config/pipetting-modes.js`'s
+    `PAIRED_SOURCE_TECHNIQUES`, its rows' `SrcTechnique` is that key's value, not the stage's own
+    `sourceTechnique`; everything else in the row is the stage's, including `SrcAspSpeed`. The
+    stage's settings aren't changed: only what's written. Today: a Non-Contact destination
+    (`Transfer_Above_v2`) writes `Transfer_Above_v2` at the source too, since Biomek needs it at
+    both ends (`biomek.md`). **A stage that mixes at its source with such a destination is refused**
+    (in the stage checks, after the mix-volume check), since the paired technique can't mix:
+    `Stage 3, "Top up", mixes at its source, but its destination's technique, "Transfer_Above_v2",
+    needs "Transfer_Above_v2" at the source too, which can't mix. Turn off the source's mixing, or
+    choose another mode at the destination.` Tests: a Slow → Non-Contact stage writes the paired
+    technique with Slow's speed and leaves the stage's settings unchanged; a Fast → Medium stage
+    writes its own; a source-mixing Non-Contact stage gives that message.
   - `SrcAspSpeed` and `DestDispSpeed` (2026-12-15): the stage's `sourceAspirateSpeed` and
     `destinationDispenseSpeed`, in µL/s, or empty for `null`. A mix step's are `null`
     (`transfer-designer.md`, "Mix steps"), so its rows leave both empty, as any column a row

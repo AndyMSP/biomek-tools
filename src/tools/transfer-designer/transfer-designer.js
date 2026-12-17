@@ -15,7 +15,7 @@
 // and doesn't repeat what they do.
 // Specification: transfer-designer.md.
 
-import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
+import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE, FORMER_TECHNIQUES } from "../../../config/pipetting-modes.js";
 import { TIP_TYPES, DEFAULT_PROBE_COUNT } from "../../../config/tip-types.js";
 import {
   DEFAULT_MIX as CONFIGURED_DEFAULT_MIX,
@@ -262,6 +262,26 @@ const STAGE_SETTING_ORDER = [
   "sourceMix",
   "destinationMix",
 ];
+
+// QUICK CHANGE (Andy, 2026-12-16; roadmap, "Technical debt"): `settings` with any technique that
+// Biomek has renamed (FORMER_TECHNIQUES) replaced by its new name, at either end; anything else
+// (settings that aren't an object, other names) returned as it is. Every property keeps its place.
+// e.g. { …, destinationTechnique: "Transfer_Above_v1", … } → { …, destinationTechnique: "Transfer_Above_v2", … }.
+export function withCurrentTechniques(settings) {
+  if (!isObject(settings)) {
+    return settings;
+  }
+  return Object.fromEntries(
+    Object.entries(settings).map(([setting, value]) =>
+      TECHNIQUE_SETTINGS.includes(setting) && typeof value === "string" && Object.hasOwn(FORMER_TECHNIQUES, value)
+        ? [setting, FORMER_TECHNIQUES[value]]
+        : [setting, value],
+    ),
+  );
+}
+
+// The two settings that name a technique, at the source and at the destination.
+const TECHNIQUE_SETTINGS = ["sourceTechnique", "destinationTechnique"];
 
 // Settings saved for GP_v1 (six settings, GP_v1's names) translated to the eight-setting form,
 // end by end, so an old plan writes the files its modes now stand for (Andy, 2026-12-15). Each end

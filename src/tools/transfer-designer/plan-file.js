@@ -63,6 +63,7 @@ import {
   setConstituents,
   setOsmolality,
   fromGpV1Settings,
+  withCurrentTechniques,
 } from "./transfer-designer.js";
 
 // The format name every plan file holds, so a file can be recognized as one.
@@ -501,6 +502,8 @@ function addStages(plan, stages, version) {
     if (version < FIRST_VERSION_WITH_SPEEDS && isObject(settings)) {
       settings = translatedFromGpV1(settings, `stage ${index + 1}`, "stages", version);
     }
+    // Quick change, 2026-12-16: techniques Biomek has renamed, at any version.
+    settings = withCurrentTechniques(settings);
     planSoFar = withPlace(place, () => changeStageSettings(planSoFar, id, settings));
     newIds.set(stage.id, id);
   }
@@ -806,12 +809,19 @@ function withRandomizations(plan, file, newIds) {
 
 // Check 13, step 3a: a file's randomization as version 15 holds it. In a version 6 to 14 file, its
 // settings, if an object, are refused if they hold a speed, then translated from GP_v1's names
-// (translatedFromGpV1); otherwise it's given back as it is, for the later steps.
+// (translatedFromGpV1); at every version, techniques Biomek has renamed are replaced
+// (withCurrentTechniques, quick change 2026-12-16); otherwise it's given back as it is.
 function settingsAsVersion15(randomization, index, version) {
-  if (version >= FIRST_VERSION_WITH_SPEEDS || !isObject(randomization.settings)) {
+  if (!isObject(randomization.settings)) {
     return randomization;
   }
-  const settings = translatedFromGpV1(randomization.settings, `randomization ${index + 1}`, "randomizations", version);
+  if (version >= FIRST_VERSION_WITH_SPEEDS) {
+    // Quick change, 2026-12-16: techniques Biomek has renamed, at any version.
+    return { ...randomization, settings: withCurrentTechniques(randomization.settings) };
+  }
+  const settings = withCurrentTechniques(
+    translatedFromGpV1(randomization.settings, `randomization ${index + 1}`, "randomizations", version),
+  );
   return { ...randomization, settings };
 }
 

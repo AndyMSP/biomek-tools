@@ -2263,6 +2263,18 @@ describe("plan-file", () => {
     return addMixStep(plan, null).plan;
   }
 
+  test("former technique names (quick change, 2026-12-16): a version 15 file naming Transfer_Above_v1 opens with Transfer_Above_v2, as Non-Contact", () => {
+    const file = JSON.parse(planToText(gpV2Plan(), SAVED_BY));
+    const nonContact = PIPETTING_MODES.find((mode) => mode.name === "Non-Contact");
+    const index = file.stages.findIndex((stage) => stage.settings.destinationTechnique === nonContact.technique);
+    assert.notEqual(index, -1);
+    file.stages[index].settings.destinationTechnique = "Transfer_Above_v1";
+    const opened = open(file);
+    const settings = opened.stageList.get(file.stages[index].id).settings;
+    assert.equal(settings.destinationTechnique, nonContact.technique);
+    assert.equal(modeOf("destination", settings), "Non-Contact");
+  });
+
   test("version 15: a Slow-mixing and Non-Contact stage, a Fast stage and a mix step are saved with the eight settings in order, the mix step's speeds null, and open as the same plan", () => {
     const plan = gpV2Plan();
     const file = JSON.parse(planToText(plan, SAVED_BY));

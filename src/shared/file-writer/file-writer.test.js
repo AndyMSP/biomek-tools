@@ -20,7 +20,7 @@ import {
   MIX_STEP_MODE,
   MIX_STEP_VOLUME,
 } from "../../../config/mixing.js";
-import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
+import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE, PAIRED_SOURCE_TECHNIQUES } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
 import {
   START,
@@ -532,6 +532,47 @@ describe("file-writer", () => {
     // The speed of the mode called `name`, as the file writes it, e.g. "Slow" → "50".
     const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
     assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
+  });
+
+  test("paired techniques (quick change, 2026-12-16): a Non-Contact destination writes its paired technique as SrcTechnique, keeping the source's speed", () => {
+    const nonContact = PIPETTING_MODES.find((mode) => mode.name === "Non-Contact");
+    assert.equal(Object.hasOwn(PAIRED_SOURCE_TECHNIQUES, nonContact.technique), true);
+    const settings = { ...defaultSettings(), ...modeSettings("source", "Slow"), ...modeSettings("destination", "Non-Contact") };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    const slow = PIPETTING_MODES.find((mode) => mode.name === "Slow");
+    assert.equal(row.SrcTechnique, PAIRED_SOURCE_TECHNIQUES[nonContact.technique]);
+    assert.equal(row.DestTechnique, nonContact.technique);
+    assert.equal(row.SrcAspSpeed, String(slow.speed));
+    // The stage itself keeps its own source technique: only the file changes.
+    assert.equal(plan.stageList.get("1").settings.sourceTechnique, slow.technique);
+  });
+
+  test("paired techniques: a stage whose destination isn't paired writes its own source technique", () => {
+    const settings = { ...defaultSettings(), ...modeSettings("source", "Fast"), ...modeSettings("destination", "Medium") };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    assert.equal(row.SrcTechnique, settings.sourceTechnique);
+  });
+
+  test("paired techniques: a stage that mixes at its source with a Non-Contact destination is refused, naming the stage", () => {
+    const nonContact = PIPETTING_MODES.find((mode) => mode.name === "Non-Contact");
+    const paired = PAIRED_SOURCE_TECHNIQUES[nonContact.technique];
+    const settings = {
+      ...defaultSettings(),
+      ...modeSettings("source", "Medium", true),
+      ...modeSettings("destination", "Non-Contact"),
+      sourceMix: { share: 90, times: 3, speed: 400 },
+    };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    assert.throws(
+      () => write(plan),
+      {
+        message:
+          `Stage 1, "${plan.stageList.get("1").name}", mixes at its source, but its destination's technique, "${nonContact.technique}", ` +
+          `needs "${paired}" at the source too, which can't mix. Turn off the source's mixing, or choose another mode at the destination.`,
+      },
+    );
   });
 
   test("speeds: 150.5 and 0.125 are written 150.5 and 0.125; 0.0004 is rounded to 0", () => {

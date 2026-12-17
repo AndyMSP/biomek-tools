@@ -31,8 +31,10 @@
 // Medium's). Plans saved with GP_v1's names are translated when opened (transfer-designer.md, "Plans
 // made for GP_v1"). Techniques aren't checked against tip types yet: choose one that suits the
 // stage's tips (roadmap, "Technical debt").
-// Slow, Medium and Fast mix with Transfer_Submerged_Mix_v1; Transfer_Above_v1 (Non-Contact) can't
+// Slow, Medium and Fast mix with Transfer_Submerged_Mix_v1; Transfer_Above_v2 (Non-Contact) can't
 // mix: it dispenses without touching the liquid (docs/domain/biomek.md, "Mixing").
+// Transfer_Above_v2 replaced Transfer_Above_v1 on 2026-12-16 (Andy): it removes the pause between
+// dispense and blowout, and must be used at both ends of a row (PAIRED_SOURCE_TECHNIQUES, below).
 
 export const PIPETTING_MODES = [
   {
@@ -65,7 +67,7 @@ export const PIPETTING_MODES = [
   // For dispensing only (docs/glossary.md, "Pipetting mode"); it can't mix.
   {
     name: "Non-Contact",
-    technique: "Transfer_Above_v1",
+    technique: "Transfer_Above_v2",
     mixingTechnique: null,
     liquidType: "Fluids",
     speed: 150,
@@ -75,3 +77,15 @@ export const PIPETTING_MODES = [
 ];
 
 export const DEFAULT_PIPETTING_MODE = "Medium";
+
+// QUICK CHANGE (Andy, 2026-12-16; roadmap, "Technical debt"): destination techniques that Biomek
+// requires at the source of the same row too. When a stage's destination technique is a key here,
+// the file writer writes the value as the row's SrcTechnique, whatever the stage's own source
+// technique, and refuses a stage that mixes at its source, since these techniques can't mix
+// (file-writer.md, "Paired techniques"). The source still gives the row its speed (SrcAspSpeed).
+export const PAIRED_SOURCE_TECHNIQUES = { Transfer_Above_v2: "Transfer_Above_v2" };
+
+// QUICK CHANGE (Andy, 2026-12-16): techniques renamed in Biomek, the old name deleted there. Opening
+// a plan, at any format version, replaces an old name at either end with the new one
+// (plan-file.md, "Former technique names"), so plans saved before the rename write names Biomek has.
+export const FORMER_TECHNIQUES = { Transfer_Above_v1: "Transfer_Above_v2" };

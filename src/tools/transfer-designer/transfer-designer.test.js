@@ -8,7 +8,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
+import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE, FORMER_TECHNIQUES } from "../../../config/pipetting-modes.js";
 import { TIP_TYPES, DEFAULT_PROBE_COUNT } from "../../../config/tip-types.js";
 import { DECK } from "../../../config/deck.js";
 import { gridOf, capacityOf, deadVolumeOf, growthAreaOf } from "../../shared/deck/deck.js";
@@ -116,6 +116,7 @@ import {
   COPIED_ITEMS_FORMAT,
   COPIED_ITEMS_VERSION,
   fromGpV1Settings,
+  withCurrentTechniques,
   GP_V1_NAMES,
   isWellUsed,
   isWellToFill,
@@ -537,14 +538,14 @@ describe("transfer-designer", () => {
     }
   });
 
-  test("the lab's modes (GP_v2): Slow, Medium and Fast use Transfer_Submerged_v1 and mix with Transfer_Submerged_Mix_v1; Non-Contact uses Transfer_Above_v1 and can't mix; all use Fluids", () => {
+  test("the lab's modes (GP_v2): Slow, Medium and Fast use Transfer_Submerged_v1 and mix with Transfer_Submerged_Mix_v1; Non-Contact uses Transfer_Above_v2 and can't mix; all use Fluids", () => {
     // The mode called `name`, e.g. "Medium" → its entry in config/.
     const modeNamed = (name) => PIPETTING_MODES.find((mode) => mode.name === name);
     for (const name of ["Slow", "Medium", "Fast"]) {
       assert.equal(modeNamed(name).technique, "Transfer_Submerged_v1", name);
       assert.equal(modeNamed(name).mixingTechnique, "Transfer_Submerged_Mix_v1", name);
     }
-    assert.equal(modeNamed("Non-Contact").technique, "Transfer_Above_v1");
+    assert.equal(modeNamed("Non-Contact").technique, "Transfer_Above_v2");
     assert.equal(modeNamed("Non-Contact").mixingTechnique, null);
     for (const mode of PIPETTING_MODES) {
       assert.equal(mode.liquidType, "Fluids", mode.name);
@@ -11697,6 +11698,19 @@ describe("transfer-designer", () => {
         ["MixOnly2", "Medium", { mixStep: true }],
       ],
     );
+  });
+
+  test("withCurrentTechniques (quick change, 2026-12-16) replaces a former technique name at either end and keeps everything else", () => {
+    for (const [former, current] of Object.entries(FORMER_TECHNIQUES)) {
+      const given = { ...defaultSettings(), sourceTechnique: former, destinationTechnique: former, sourceLiquidType: former };
+      const result = withCurrentTechniques(given);
+      assert.deepEqual(result, { ...given, sourceTechnique: current, destinationTechnique: current });
+      assert.deepEqual(Object.keys(result), Object.keys(given));
+      assert.equal(given.sourceTechnique, former);
+    }
+    assert.equal(withCurrentTechniques(null), null);
+    const untouched = defaultSettings();
+    assert.deepEqual(withCurrentTechniques(untouched), untouched);
   });
 
   test("fromGpV1Settings keeps an own __proto__ property as a property, after the eight", () => {
