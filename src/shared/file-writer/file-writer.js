@@ -22,6 +22,7 @@ import { labwareNames, gridOf } from "../deck/deck.js";
 import { tipGroups } from "../tip-groups/tip-groups.js";
 import { mixVolumes } from "../mix-volumes/mix-volumes.js";
 import { MIN_MIX_VOLUME } from "../../../config/mixing.js";
+import { PAIRED_SOURCE_TECHNIQUES } from "../../../config/pipetting-modes.js";
 
 // The two files every run has; the Transfer From File files are named after their stages.
 const SETUP_FILE_NAME = "Setup.csv";
@@ -285,6 +286,14 @@ function checkStages(plan, stages, contentsProblems, mixing) {
       const rows = mixing.stages.find((entry) => entry.stage === stage.id).rows;
       throw new Error(mixProblemMessage(shown, stage, mixProblem, mixProblemVolume(rows, mixProblem)));
     }
+    const pair = sourcePairFor(stage.settings);
+    if (pair !== undefined && stage.settings.sourceMix !== null && pair.mixingTechnique === null) {
+      throw new Error(
+        `${shown} mixes at its source, but its destination's technique, ` +
+          `${describeValue(stage.settings.destinationTechnique)}, needs ${describeValue(pair.technique)} at the ` +
+          "source too, which can't mix. Turn off the source's mixing, or choose another mode at the destination.",
+      );
+    }
     const skipped = stage.transfers.find((transfer) => roundVolume(transfer.volume) === 0);
     if (skipped !== undefined) {
       throw new Error(
@@ -454,7 +463,7 @@ function transferRow(stage, substage, group, folderPath) {
     TipType: group.tipType,
     TransferFile: `${folderPath}${substage.fileName}`,
     Probes: probesText(group.probes),
-    SrcTechnique: settings.sourceTechnique,
+    SrcTechnique: sourceTechniqueWritten(settings),
     SrcLiquidType: settings.sourceLiquidType,
     DestTechnique: settings.destinationTechnique,
     DestLiquidType: settings.destinationLiquidType,
@@ -465,6 +474,32 @@ function transferRow(stage, substage, group, folderPath) {
     ...speedColumn("SrcAspSpeed", settings.sourceAspirateSpeed),
     ...speedColumn("DestDispSpeed", settings.destinationDispenseSpeed),
   };
+}
+
+// The technique written as a row's SrcTechnique for a stage with `settings`: the technique its
+// destination's technique must be paired with at the source (PAIRED_SOURCE_TECHNIQUES; quick changes,
+// 2026-12-16 and 2026-12-17), its mixing one when the source mixes, or else the stage's own source
+// technique, e.g. a Non-Contact destination (Transfer_Above_v2) → "Transfer_Above_v2", or
+// "Temp_Transfer_Above_Mix_v2" when the source mixes; a Medium destination → the stage's own.
+function sourceTechniqueWritten(settings) {
+  return pairedSourceTechnique(settings) ?? settings.sourceTechnique;
+}
+
+// The technique that a stage with `settings` must use at its source because of its destination's
+// technique (PAIRED_SOURCE_TECHNIQUES): the pair's mixingTechnique if the source mixes (null if the
+// pair can't mix), else its technique; undefined if its destination's technique isn't paired.
+function pairedSourceTechnique(settings) {
+  const pair = sourcePairFor(settings);
+  if (pair === undefined) {
+    return undefined;
+  }
+  return settings.sourceMix === null ? pair.technique : pair.mixingTechnique;
+}
+
+// The PAIRED_SOURCE_TECHNIQUES entry for a stage's destination technique, or undefined if none.
+function sourcePairFor(settings) {
+  const destination = settings.destinationTechnique;
+  return Object.hasOwn(PAIRED_SOURCE_TECHNIQUES, destination) ? PAIRED_SOURCE_TECHNIQUES[destination] : undefined;
 }
 
 // The speed `column` ("SrcAspSpeed" or "DestDispSpeed") as an object of the columns it fills:

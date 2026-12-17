@@ -19,8 +19,9 @@ import {
   DEFAULT_MIX,
   MIX_STEP_MODE,
   MIX_STEP_VOLUME,
+  MIX_STEP_TYPES,
 } from "../../../config/mixing.js";
-import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
+import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE, PAIRED_SOURCE_TECHNIQUES } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
 import {
   START,
@@ -32,6 +33,7 @@ import {
   addStage,
   addMixStep,
   mixWells,
+  setMixStepType,
   renameStage,
   setStageMix,
   addTransfer,
@@ -532,6 +534,62 @@ describe("file-writer", () => {
     // The speed of the mode called `name`, as the file writes it, e.g. "Slow" → "50".
     const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
     assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
+  });
+
+  test("mix step types (quick change, 2026-12-17): a T1 mix step writes T1 at both ends, with the mix step's liquid type and the same mix columns as Standard", () => {
+    const { plan: withStep, id } = addMixStep(withTransfersIn(planWithStages(1), ["1"]), null);
+    const mixed = mixWells(withStep, id, [well(PLATE, "A1")]);
+    const standardRow = rowsOf(fileNamed(write(mixed), "Stages.csv")).find((row) => row.SrcTechnique === MIX_STEP_TYPES[0].technique);
+    const t1 = MIX_STEP_TYPES[1];
+    const rows = rowsOf(fileNamed(write(setMixStepType(mixed, id, t1.name)), "Stages.csv"));
+    const row = rows.find((candidate) => candidate.SrcTechnique === t1.technique);
+    assert.notEqual(row, undefined);
+    assert.equal(row.DestTechnique, t1.technique);
+    assert.deepEqual({ ...row, SrcTechnique: "", DestTechnique: "" }, { ...standardRow, SrcTechnique: "", DestTechnique: "" });
+  });
+
+  test("paired techniques (quick change, 2026-12-16): a Non-Contact destination writes its paired technique as SrcTechnique, keeping the source's speed", () => {
+    const nonContact = PIPETTING_MODES.find((mode) => mode.name === "Non-Contact");
+    assert.equal(Object.hasOwn(PAIRED_SOURCE_TECHNIQUES, nonContact.technique), true);
+    const settings = { ...defaultSettings(), ...modeSettings("source", "Slow"), ...modeSettings("destination", "Non-Contact") };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    const slow = PIPETTING_MODES.find((mode) => mode.name === "Slow");
+    assert.equal(row.SrcTechnique, PAIRED_SOURCE_TECHNIQUES[nonContact.technique].technique);
+    assert.equal(row.DestTechnique, nonContact.technique);
+    assert.equal(row.SrcAspSpeed, String(slow.speed));
+    // The stage itself keeps its own source technique: only the file changes.
+    assert.equal(plan.stageList.get("1").settings.sourceTechnique, slow.technique);
+  });
+
+  test("paired techniques: a stage whose destination isn't paired writes its own source technique", () => {
+    const settings = { ...defaultSettings(), ...modeSettings("source", "Fast"), ...modeSettings("destination", "Medium") };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    assert.equal(row.SrcTechnique, settings.sourceTechnique);
+  });
+
+  test("paired techniques (2026-12-17): a stage that mixes at its source with a Non-Contact destination writes the pair's mixing technique at the source, its own technique at the destination, and the source mix", () => {
+    const nonContact = PIPETTING_MODES.find((mode) => mode.name === "Non-Contact");
+    const pair = PAIRED_SOURCE_TECHNIQUES[nonContact.technique];
+    assert.notEqual(pair.mixingTechnique, null);
+    const sourceMix = { share: 90, times: 3, speed: 400 };
+    const settings = {
+      ...defaultSettings(),
+      ...modeSettings("source", "Fast", true),
+      ...modeSettings("destination", "Non-Contact"),
+      sourceMix,
+    };
+    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
+    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+    const fast = PIPETTING_MODES.find((mode) => mode.name === "Fast");
+    assert.equal(row.SrcTechnique, pair.mixingTechnique);
+    assert.equal(row.DestTechnique, nonContact.technique);
+    assert.equal(row.SrcAspSpeed, String(fast.speed));
+    assert.equal(row.SrcMixTimes, String(sourceMix.times));
+    assert.equal(row.SrcMixSpeed, String(sourceMix.speed));
+    assert.notEqual(row.SrcMixVolume, "");
+    assert.equal(row.DestMixVolume, "");
   });
 
   test("speeds: 150.5 and 0.125 are written 150.5 and 0.125; 0.0004 is rounded to 0", () => {

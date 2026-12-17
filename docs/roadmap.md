@@ -1612,6 +1612,25 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **Transfer_Above_v2 as a quick change** (Andy, 2026-12-16; branch `transfer-above-v2`, on top of
+  #160; Andy plans to replace it with a thorough version). What was done: `config/pipetting-modes.js`
+  gained `PAIRED_SOURCE_TECHNIQUES` (the file writer writes `Transfer_Above_v2` as a Non-Contact
+  row's `SrcTechnique`, keeping the source mode's speed, or `Temp_Transfer_Above_Mix_v2` when the
+  source mixes, 2026-12-17; a pair that can't mix would refuse a mixing source at writing) and `FORMER_TECHNIQUES` (plan files of any version open with `Transfer_Above_v1`
+  replaced by `Transfer_Above_v2`). Short notes in `file-writer.md` ("Paired techniques") and
+  `plan-file.md` ("Former technique names"), no ADR, no separate review. What doing it properly
+  means: the pairing in the designer itself (a stage's settings would hold the source technique it
+  writes; the page would refuse a source mix as you set it, rather than at writing); copied items
+  translated too; `FORMER_TECHNIQUES` as the general answer to item 36's open question about `_v1`
+  names, with an ADR; Andy's choice of refusing such old plans on opening (asked 2026-12-16) instead
+  of at writing.
+- **Mix step types as a quick change** (Andy, 2026-12-17; same branch, #161; to be reviewed more
+  thoroughly later). A mix step's type (Standard, T1 to T5; `MIX_STEP_TYPES` in `config/mixing.js`)
+  is stored as its technique at both ends; a menu in the mix step's box and in the mixing wizard.
+  Shortcuts: short notes only (`transfer-designer.md`, "Mix step types"; one paragraph of the page
+  specification), no separate review, no tutorial or REPL update. A T row still writes the mix
+  columns and the mix volume checks still apply, though a T technique reads neither; whether the
+  mixed well's placeholder transfer volume matters to a T technique isn't known (ADR 0007).
 - **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
   `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
   helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:

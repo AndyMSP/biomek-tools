@@ -421,6 +421,22 @@ mode has).
 - **A mode's speed is its speed at both ends** it's usable at: Medium aspirates at 150 µL/s at the
   sources and dispenses at 150 µL/s at the destinations (the values are in `config/`).
 
+### Mix step types
+(QUICK CHANGE, Draft, Andy, 2026-12-17; roadmap, "Technical debt".) A mix step has a **type of
+mix**, one of `config/mixing.js`'s `MIX_STEP_TYPES`: **Standard** (`MIX_STEP_MODE`'s technique, the
+mix step as described in "Mix steps") or **T1 to T5**, Biomek techniques of those names that
+aspirate and dispense with values fixed in the technique and read no worklist variables (Andy,
+2026-12-17). The type is stored as the mix step's technique, the same at both ends; its liquid type
+stays `MIX_STEP_MODE`'s, and everything else (mixes, speeds `null`, mixed wells) is as for any mix
+step, so a T row's mix columns are written but not read. So: a stage is a mix step when both ends
+have the same type's technique and `MIX_STEP_MODE`'s liquid type; a type's technique at one end only,
+or two different types, is refused. `mixStepType(plan, id)` gives the type's name;
+`setMixStepType(plan, id, name)` sets it (refusing a mixing box's mix step, an unknown name, or a
+stage that isn't a mix step). A **mixing box's draft** may hold `type` (Standard without it):
+`addMixingBox` and `updateMixingBox` give it to every mix step they make, `mixingBoxDraft` reads it
+from the first, and changing it is a change for Update. No new plan file version: the type is the
+technique the file already holds.
+
 ### Plans made for GP_v1
 Plans saved before 2026-12-15 name GP_v1's techniques and liquid types, which Biomek no longer has
 (`biomek.md`), and hold no speeds. **`fromGpV1Settings(settings)`** translates such settings

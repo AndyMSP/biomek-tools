@@ -31,6 +31,22 @@ export const DEFAULT_MIX = { share: 90, times: 3, speed: 400 };
 // (config/pipetting-modes.js), so a mix step is never read as a mode.
 export const MIX_STEP_MODE = { technique: "Mix_Only_v1", liquidType: "Fluids" };
 
+// QUICK CHANGE (Andy, 2026-12-17; roadmap, "Technical debt"): the types of mix a mix step can be,
+// in the order the page's menus list them. Each writes its technique at both ends of the mix step's
+// row, with MIX_STEP_MODE's liquid type. "Standard" is MIX_STEP_MODE's technique, the mix described
+// above. T1 to T5 are Biomek techniques that aspirate and dispense with values fixed in the technique
+// and read no worklist variables (Andy, 2026-12-17), so a T row's mix columns are written as for
+// Standard but not read. Names exactly as in Biomek Software; no technique twice, and none a
+// pipetting mode's technique or mixing technique.
+export const MIX_STEP_TYPES = [
+  { name: "Standard", technique: MIX_STEP_MODE.technique },
+  { name: "T1", technique: "T1" },
+  { name: "T2", technique: "T2" },
+  { name: "T3", technique: "T3" },
+  { name: "T4", technique: "T4" },
+  { name: "T5", technique: "T5" },
+];
+
 // A mixed well's transfer volume, in µL: each well a mix step mixes is a transfer from the well into
 // itself of this volume, since a worklist row needs a transfer to mix at. A placeholder: 1 (Andy,
 // 2026-10-30); whether the volume matters is to be checked at the Biomek (ADR 0007, "Mixing").

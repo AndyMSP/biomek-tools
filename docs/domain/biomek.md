@@ -411,6 +411,23 @@ project's export after the changes.)*
 liquid type, and is on every well in Instrument Setup. Water (Beckman's) remains, unused. ("Default"
 isn't allowed as a liquid type name, so Fluids keeps its name.)
 
+**Transfer_Above_v2** *(Andy, 2026-12-16)*: replaces `Transfer_Above_v1`, which will be deleted. It
+removes the pause between dispense and blowout. It **must be used at both ends of a row**, aspirate
+and dispense: a Non-Contact row says `Transfer_Above_v2` as both `SrcTechnique` and `DestTechnique`.
+Its aspirate is a little different from `Transfer_Submerged_v1`'s (details not yet recorded), and
+reads its speed from `=SrcAspSpeed`, so Slow, Medium and Fast still apply at the source. **It can't
+mix** at either end.
+
+**Temp_Transfer_Above_Mix_v2** *(Andy, 2026-12-17)*: the mixing partner of `Transfer_Above_v2`.
+When a Non-Contact stage mixes at its source, the row's `SrcTechnique` is
+`Temp_Transfer_Above_Mix_v2` and its `DestTechnique` stays `Transfer_Above_v2`. It reads the source
+mix from the worklist (`=SrcMixVolume`, `=SrcMixTimes`, `=SrcMixSpeed`). "Temp" because it may be
+renamed once settled.
+
+**T1 to T5** *(Andy, 2026-12-17)*: techniques named exactly `T1` … `T5`, each used at both ends of a
+mix step's row in place of `Mix_Only_v1`. They aspirate and dispense with values fixed in the
+technique and read **no worklist variables**. What each does isn't recorded here yet.
+
 **Renaming a template in place breaks its techniques' link to it:** a technique stores its template
 by name, and after the rename Operation showed the first template in the list instead. Every
 technique was repointed by hand and checked in the export.
