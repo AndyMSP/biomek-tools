@@ -418,6 +418,12 @@ Its aspirate is a little different from `Transfer_Submerged_v1`'s (details not y
 reads its speed from `=SrcAspSpeed`, so Slow, Medium and Fast still apply at the source. **It can't
 mix** at either end.
 
+**Temp_Transfer_Above_Mix_v2** *(Andy, 2026-12-17)*: the mixing partner of `Transfer_Above_v2`.
+When a Non-Contact stage mixes at its source, the row's `SrcTechnique` is
+`Temp_Transfer_Above_Mix_v2` and its `DestTechnique` stays `Transfer_Above_v2`. It reads the source
+mix from the worklist (`=SrcMixVolume`, `=SrcMixTimes`, `=SrcMixSpeed`). "Temp" because it may be
+renamed once settled.
+
 **T1 to T5** *(Andy, 2026-12-17)*: techniques named exactly `T1` … `T5`, each used at both ends of a
 mix step's row in place of `Mix_Only_v1`. They aspirate and dispense with values fixed in the
 technique and read **no worklist variables**. What each does isn't recorded here yet.

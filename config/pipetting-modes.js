@@ -80,10 +80,15 @@ export const DEFAULT_PIPETTING_MODE = "Medium";
 
 // QUICK CHANGE (Andy, 2026-12-16; roadmap, "Technical debt"): destination techniques that Biomek
 // requires at the source of the same row too. When a stage's destination technique is a key here,
-// the file writer writes the value as the row's SrcTechnique, whatever the stage's own source
-// technique, and refuses a stage that mixes at its source, since these techniques can't mix
-// (file-writer.md, "Paired techniques"). The source still gives the row its speed (SrcAspSpeed).
-export const PAIRED_SOURCE_TECHNIQUES = { Transfer_Above_v2: "Transfer_Above_v2" };
+// the file writer writes, as the row's SrcTechnique, the value's `technique` when the stage's source
+// doesn't mix and its `mixingTechnique` when it does, whatever the stage's own source technique; a
+// `mixingTechnique` of null refuses a mixing source (file-writer.md, "Paired techniques"). The
+// source still gives the row its speed (SrcAspSpeed) and its mix (SrcMix…). Andy, 2026-12-17:
+// Temp_Transfer_Above_Mix_v2 aspirates as Transfer_Above_v2 does and mixes first, reading
+// =SrcMixVolume, =SrcMixTimes and =SrcMixSpeed; the destination stays Transfer_Above_v2.
+export const PAIRED_SOURCE_TECHNIQUES = {
+  Transfer_Above_v2: { technique: "Transfer_Above_v2", mixingTechnique: "Temp_Transfer_Above_Mix_v2" },
+};
 
 // QUICK CHANGE (Andy, 2026-12-16): techniques renamed in Biomek, the old name deleted there. Opening
 // a plan, at any format version, replaces an old name at either end with the new one

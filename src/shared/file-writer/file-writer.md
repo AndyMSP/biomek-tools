@@ -166,13 +166,18 @@ new columns go last so every earlier column keeps its place, 2026-12-15.)
     `sourceTechnique`; everything else in the row is the stage's, including `SrcAspSpeed`. The
     stage's settings aren't changed: only what's written. Today: a Non-Contact destination
     (`Transfer_Above_v2`) writes `Transfer_Above_v2` at the source too, since Biomek needs it at
-    both ends (`biomek.md`). **A stage that mixes at its source with such a destination is refused**
-    (in the stage checks, after the mix-volume check), since the paired technique can't mix:
+    both ends (`biomek.md`). **Since 2026-12-17 each pair also names a `mixingTechnique`**, written
+    at the source when the stage mixes there: a Non-Contact stage mixing at its source writes
+    `Temp_Transfer_Above_Mix_v2` at the source, `Transfer_Above_v2` at the destination, and the
+    source mix in the `SrcMix…` columns (Andy, 2026-12-17). Only a pair whose `mixingTechnique` is
+    `null` refuses a mixing source (in the stage checks, after the mix-volume check):
     `Stage 3, "Top up", mixes at its source, but its destination's technique, "Transfer_Above_v2",
     needs "Transfer_Above_v2" at the source too, which can't mix. Turn off the source's mixing, or
     choose another mode at the destination.` Tests: a Slow → Non-Contact stage writes the paired
     technique with Slow's speed and leaves the stage's settings unchanged; a Fast → Medium stage
-    writes its own; a source-mixing Non-Contact stage gives that message.
+    writes its own; a Fast-mixing → Non-Contact stage writes the pair's `mixingTechnique` at the
+    source, `Transfer_Above_v2` at the destination, Fast's speed and the source mix. (The refusal
+    can't be tested with today's `config/`, where the one pair can mix.)
   - `SrcAspSpeed` and `DestDispSpeed` (2026-12-15): the stage's `sourceAspirateSpeed` and
     `destinationDispenseSpeed`, in µL/s, or empty for `null`. A mix step's are `null`
     (`transfer-designer.md`, "Mix steps"), so its rows leave both empty, as any column a row

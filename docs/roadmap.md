@@ -1615,8 +1615,8 @@ final Biomek runs, so they test the files as they will be:
 - **Transfer_Above_v2 as a quick change** (Andy, 2026-12-16; branch `transfer-above-v2`, on top of
   #160; Andy plans to replace it with a thorough version). What was done: `config/pipetting-modes.js`
   gained `PAIRED_SOURCE_TECHNIQUES` (the file writer writes `Transfer_Above_v2` as a Non-Contact
-  row's `SrcTechnique`, keeping the source mode's speed, and refuses a source mix on such a stage
-  at writing) and `FORMER_TECHNIQUES` (plan files of any version open with `Transfer_Above_v1`
+  row's `SrcTechnique`, keeping the source mode's speed, or `Temp_Transfer_Above_Mix_v2` when the
+  source mixes, 2026-12-17; a pair that can't mix would refuse a mixing source at writing) and `FORMER_TECHNIQUES` (plan files of any version open with `Transfer_Above_v1`
   replaced by `Transfer_Above_v2`). Short notes in `file-writer.md` ("Paired techniques") and
   `plan-file.md` ("Former technique names"), no ADR, no separate review. What doing it properly
   means: the pairing in the designer itself (a stage's settings would hold the source technique it
