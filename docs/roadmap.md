@@ -1509,6 +1509,15 @@ added on 2026-10-28 (Andy).
        `config/former-names.js`; **the lab rule**: to change what a mode does while old plans keep
        the old behavior, make a new mode, don't edit the old one (as for techniques, `_v2`).
        Plan file version 15 changes shape before it's released (no new version).
+    7c. **Old plans are translated once, on the way in** (Andy, 2026-12-28): opening a plan file
+       (Open, or a Records `plan.json`), restoring the browser copy and pasting copied items all
+       call one function, in its own module in the transfer designer's folder (e.g.
+       `old-settings.js`), before any checks and only in memory; saving writes the new shape. Each
+       end becomes the mode its old values stood for: GP_v1 pairs by `GP_V1_NAMES`; GP_v2 values
+       (version 15 as #160's and #161's builds wrote it) by matching the current modes after
+       replacing former names; mix steps by their technique (`Mix_Only_v1` → Standard, `T3` →
+       T3); an end matching nothing is refused, naming the stage. The function holds no names: its
+       tables come from `config/former-names.js` and the modes in config.
     7a. **The pairing, done properly** (Andy, 2026-12-28; its first sentence replaced by 7b): a
        stage **stores** the technique that's
        written (a Non-Contact stage holds `Transfer_Above_v2`, or its mixing partner, at the
