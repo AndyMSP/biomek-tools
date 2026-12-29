@@ -1491,7 +1491,26 @@ added on 2026-10-28 (Andy).
        former names replaced by current ones, so a rename is a config change only: the new name
        in `pipetting-modes.js` or `mixing.js`, the old one added to `former-names.js`. This
        answers the open question below about `_v1` names once a `_v2` exists: translated.
-    7a. **The pairing, done properly** (Andy, 2026-12-28): a stage **stores** the technique that's
+    7b. **A stage stores its choices, not Biomek values** (Andy, 2026-12-28, "C"; **replaces**
+       decision 1's liquid type per stage, and 7a's "a stage stores the technique that's
+       written"): each end of a stage holds its **mode's name** (and a mix step its **type of
+       mix**) with its mixes; the technique, liquid type and speed of each end, the pairing
+       included, are worked out from `config/` **when they're needed**, by one function in a new
+       shared module (`src/shared/biomek-settings/`, name to settle in the specification) that the
+       file writer, the designer's checks and the page all use. So a change to a mode in config
+       changes every plan that uses it, as a change to a labware type in `config/deck.js` or to
+       a mix rule already does; the Records folder written with each run is the snapshot of what
+       actually ran. Why (Andy chose it over storing name and values, or values only): one source
+       of truth, no copies to drift, no guessing a mode back from its values, and modes then work
+       as labware and mixes already do. Consequences: liquid types live per mode in config; every
+       end must be a mode (a plan whose stage isn't, such as one with stand-in names from before
+       2026-10-28, is refused on opening, naming the stage); a free speed per stage, if wanted,
+       would be an override on a mode; renaming a mode needs its old name in
+       `config/former-names.js`; **the lab rule**: to change what a mode does while old plans keep
+       the old behavior, make a new mode, don't edit the old one (as for techniques, `_v2`).
+       Plan file version 15 changes shape before it's released (no new version).
+    7a. **The pairing, done properly** (Andy, 2026-12-28; its first sentence replaced by 7b): a
+       stage **stores** the technique that's
        written (a Non-Contact stage holds `Transfer_Above_v2`, or its mixing partner, at the
        source), so the file writer only copies. The designer fills in the pair when a mode or mix
        is set, and its settings check refuses a stage that doesn't match. **Pairs only on
