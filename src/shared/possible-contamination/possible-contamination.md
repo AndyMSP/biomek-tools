@@ -10,6 +10,14 @@
 > fast a tip dispenses doesn't change whether it touches the liquid, so a Non-Contact dispense
 > counts as not touching at any speed. The rule is otherwise unchanged; one test changes
 > ("Matching needs both technique and liquid type"), and one is added (section 6). Written in the hands-off workflow.
+>
+> **Draft (2026-12-28, option C, roadmap item 36):** a stage now stores each end's pipetting mode
+> **by name** (`stage-list.md`), so whether a destination touches the liquid is read from its mode,
+> not matched from a technique and liquid type: **`destinationTouchesLiquid`** (`biomek-settings.md`)
+> says so, from the mode's `touchesLiquid` and the destination's mix (section 3). The rule is
+> otherwise unchanged. The 2026-12-15 tests about matching (technique and liquid type, the speed)
+> are replaced (section 6). Written in the hands-off workflow; still to review with Andy's test of
+> the build.
 
 ## 1. Purpose
 `possible-contamination.js` works out a plan's **possible traces** (`docs/glossary.md`, "Possible
@@ -54,18 +62,19 @@ For each stage:
 2. **The stage's wells.** Every source and destination of the stage's transfers is **touched**.
    Which of them **pass traces on** to the tips:
    - every source (a tip draws from inside its liquid);
-   - every destination, unless the stage's dispense doesn't touch the liquid: its
-     `destinationTechnique` and `destinationLiquidType` are **both** those of a pipetting mode
-     usable at the destination (its plain `technique`, not its `mixingTechnique`, and its
-     `liquidType`; **not its speed**, 2026-12-15: a dispense touches the liquid or not whatever its
-     speed) whose `touchesLiquid` is `false` (section 7). The module does this matching
-     itself, from `PIPETTING_MODES`: a shared module doesn't import a tool's code, so it can't use
-     the transfer designer's `modeOf`. Everything else counts as touching, so the module errs
-     towards showing a trace: a destination that mixes (its technique is a mode's
-     `mixingTechnique`; a mode that doesn't touch can't mix, section 7), a mix step's wells (its
-     technique, `MIX_STEP_MODE`'s in `config/mixing.js`, isn't any mode's; they're sources too,
-     since a mix step's transfers go from a well into itself), and any technique and liquid type
-     that aren't a mode's (for example after `config/` changes).
+   - every destination, unless the stage's dispense doesn't touch the liquid
+     (`destinationTouchesLiquid(settings)` is `false`, `biomek-settings.md`; 2026-12-28): a transfer
+     stage whose destination mode (`destinationMode`, by name) has `touchesLiquid` `false`
+     (section 7) and which doesn't mix at the destination (`destinationMix` `null`). The speed plays
+     no part (2026-12-15: a dispense touches the liquid or not whatever its speed), nor does the
+     source's mode. `biomek-settings` is a shared module, so this module can use it (it couldn't use
+     the transfer designer's `modeOf`: a shared module doesn't import a tool's code). Everything
+     else counts as touching, so the module errs towards showing a trace: a destination that mixes
+     (mixing touches the liquid; a mode that doesn't touch can't mix anyway, section 7), and a mix
+     step's wells, of any type of mix (they're sources too, since a mix step's transfers go from a
+     well into itself). (Until 2026-12-28 the module matched the destination's technique and liquid
+     type against `PIPETTING_MODES` itself, and an end matching no mode counted as touching; every
+     end is a mode now, `transfer-designer.md`, "Pipetting modes".)
 3. **What a well passes on:** every component it holds at the stage's start or at its end
    (`contents-tracking`'s snapshots at those two points), plus what has reached it by the stage's
    start. Both ends count because the order within the stage isn't known. A well that holds
@@ -94,7 +103,7 @@ The module exports one function. It changes nothing.
 | `possibleTraces(plan, operationCount)` | a plan, and how many operations have run: 0 (the start) or the number done at the end of a stage with transfers. **Required:** unlike `replay`'s, leaving it out (or `undefined`, or `null`) is an error, not "every operation". | a `PossibleTraces` (below) for that point |
 
 `plan` is read for `components` (their order), `startingContents`, `operationList`, `stageList`
-(each stage's `settings.destinationTechnique`), `stageOrder` and `tipChanges` (through
+(each stage's `settings`, through `destinationTouchesLiquid`), `stageOrder` and `tipChanges` (through
 `tipGroups`). The page gets `operationCount` the way it gets the deck's (`transfer-designer-page.md`,
 section 11), so it's always a stage's end or 0.
 
@@ -132,7 +141,8 @@ methods do. Messages:
 Each becomes at least one unit test in `possible-contamination.test.js`, inside
 `describe("possible-contamination", …)`. The tests build plans with the transfer designer's own
 functions (`emptyPlan`, `addComponent`, `addToWells`, `addTransfer`, `addStage`,
-`addStageWithNewTips`, `addTipChange`, `renameStage`, `changeStageSettings`, `modeSettings`,
+`addStageWithNewTips`, `addTipChange`, `renameStage`, `changeStageSettings`, `modeSettings`
+(with two arguments since 2026-12-28), `setMixStepType`,
 `addMixStep`, `mixWells`, `removeStage`), so they're plans the designer could make. Following CLAUDE.md, "Tests
 follow `config/`": pipetting modes are found from `PIPETTING_MODES` by `touchesLiquid` and `ends`,
 not by name, and labware are found in `DECK` (`config/deck.js`) by their well grid and capacity, as
@@ -172,24 +182,15 @@ touch the liquid: NaOH to A1 to A4. New tips; stage 5, "More Hy-Soy": Hy-Soy (Re
   example's but with stage 3 also dispensing Hy-Soy into A4 (which holds Yeast) and stage 3 on new
   tips, A3 still has `["Yeast"]` after stage 3, carried from A4 within the stage; with stage 3's
   destinations in the non-touching mode, it has `[]`.
-- **A technique and liquid type that aren't any mode's count as touching:** a stage given, with
-  `changeStageSettings`, a destination technique and liquid type that no mode has (the designer
-  accepts it) passes its destinations' contents on, as a touching mode's does.
-- **Matching needs both technique and liquid type:** a stage whose destination has the
-  non-touching mode's technique but another liquid type counts as touching. *Since 2026-12-15* every
-  mode's liquid type is Fluids, so the test can't find "another liquid type" among
-  `PIPETTING_MODES` (it would find none and crash): it uses a liquid type no mode has, such as
-  `Custom_Liquid`, as the "aren't any mode's" test does (from the specification review). This is
-  the one existing test that changes.
-- **Liquid type alone isn't enough either:** a stage whose destination has a touching mode sharing
-  a non-touching mode's liquid type (found in `PIPETTING_MODES` by matching `liquidType`; since
-  2026-12-15 every mode's is Fluids, so Medium, the default, shares Non-Contact's) counts as
-  touching. Found in the build's review: code
-  matching on liquid type alone would otherwise pass every test while hiding traces in most plans.
-- **The speed doesn't matter** (2026-12-15): a stage whose destination has the non-touching mode's
-  technique and liquid type with a different `destinationDispenseSpeed` (its speed plus 1, or
-  `null`) still counts as not touching; one whose destination has a touching mode's technique and
-  liquid type with the non-touching mode's speed still counts as touching.
+- **Reading the mode by name** (2026-12-28, replacing the three tests of 2026-12-15 and before about
+  matching a technique and liquid type, "A technique and liquid type that aren't any mode's", "Matching
+  needs both technique and liquid type", "Liquid type alone isn't enough either" and "The speed
+  doesn't matter", whose cases can no longer be built: a stage holds no technique, liquid type or
+  speed): a stage whose `destinationMode` is the non-touching mode's name, with any source mode
+  found in `PIPETTING_MODES` (each one in turn), counts as not touching; one whose
+  `destinationMode` is a touching mode sharing the non-touching mode's liquid type and speed (found
+  by matching both, when one exists; Medium and Non-Contact today) counts as touching, so nothing
+  but the mode's own `touchesLiquid` decides.
 - **A destination that mixes touches:** a stage with a touching mode at the destination and its
   destination mix on passes its destinations' contents on.
 - **Stages without transfers:** in the example plan, an empty stage added between stages 2 and 3
@@ -198,7 +199,9 @@ touch the liquid: NaOH to A1 to A4. New tips; stage 5, "More Hy-Soy": Hy-Soy (Re
   has `[]` after stage 3.
 - **Mix steps:** a plan whose only stage with transfers is a mix step mixing two wells, one
   starting with Yeast and one with Water: after it, the Water well has `["Yeast"]` and the Yeast
-  well `["Water"]` (a mix step's wells are sources, which pass on and receive).
+  well `["Water"]` (a mix step's wells are sources, which pass on and receive). The same with the
+  mix step set to each type of mix in `MIX_STEP_TYPES` (`setMixStepType`), a T type included
+  (2026-12-28).
 - Errors: each row of section 5, including a count part-way through a stage, naming the counts
   before and after it; and `tracesOf` with blank and non-text arguments.
 - `tracesOf` returns a new list each time: changing it doesn't change the next result.
@@ -217,7 +220,8 @@ gains a `touchesLiquid` line, saying Non-Contact's `false` isn't verified on the
 The tests of `transfer-designer.js`'s configuration check the new property (`transfer-designer.md`,
 "Configuration"); the one existing test that lists a mode's properties exactly (in
 `transfer-designer.test.js`, "each pipetting mode has exactly name, technique, mixingTechnique,
-liquidType and ends") gains `touchesLiquid`.
+liquidType and ends") gains `touchesLiquid`. Since 2026-12-28 this module reads the property only
+through `biomek-settings`' `destinationTouchesLiquid` (`biomek-settings.md`).
 
 ## 8. REPL
 `scripts/repl.js` gets a `possible-contamination` topic (CLAUDE.md, "Keep the REPL complete"),
