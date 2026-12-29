@@ -76,7 +76,19 @@
 > the transfer designer's `fromGpV1Settings` (`transfer-designer.md`, "Plans made for GP_v1"), so
 > an old plan writes the GP_v2 files its modes now stand for (Andy, 2026-12-15). Sections 2 to 6.
 > Written in the hands-off workflow, so the choices made for Andy are listed in its pull request.
-> It becomes Final once built and tested by Andy.
+> It becomes Final once built and tested by Andy. *(Partly replaced on 2026-12-28, below: version
+> 15 is now read and translated as an older version, and `fromGpV1Settings` is gone.)*
+
+> **Draft (2026-12-28, format version 16, option C, roadmap item 36):** each stage's settings, and a
+> randomization's when given, have the **five settings** (`stage-list.md`: a mode's name at each
+> end, or a mix step's type of mix, and the mixes); the Biomek values are worked out from `config/`
+> (`biomek-settings.md`; Andy, decision 7b). **Versions 1 to 15 open translated** by the
+> `old-settings` module (`old-settings.md`; decision 7c), and version 16's former mode and type
+> names are replaced (decision 6). A new version rather than a change to the unreleased version 15
+> (a choice made for Andy, decision 7e), so files written by #160's and #161's builds are still
+> known as version 15 and translated, not told apart by their shape. Sections 2 to 6. Written in
+> the hands-off workflow; still to review: every new message; T types' aspirate volumes not yet
+> known (roadmap, "Technical debt"). It becomes Final once built and tested by Andy.
 
 ## 1. Purpose
 `plan-file.js` turns a **plan** (`docs/glossary.md`) into the text of a **plan file**, and a plan
@@ -96,7 +108,7 @@ never quietly tidied. The tool always writes valid files, so such a file was dam
 hand, and that's better reported than changed.
 
 ## 2. Scope
-Version 1 writes format version 15, and reads versions 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2 and 1 (below). Version 2
+Version 1 writes format version 16, and reads versions 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2 and 1 (below). Version 2
 added the experiment name (Andy, 2026-10-28). Version 3 moved probes from the stages to the tip
 changes (Andy, 2026-10-30; ADR 0007, "Tip changes"). Version 4 adds each stage's mixes, `sourceMix`
 and `destinationMix` (Andy, 2026-10-30; ADR 0007, "Mixing"). Version 5 adds the well labels, and
@@ -109,7 +121,9 @@ source shares tips (ADR 0018; Andy, 2026-11-05). Version 11 adds the transfer ta
 Andy, 2026-11-05). Version 12 moves a run randomization's settings and tips onto its stages only
 (ADR 0012, amended 2026-11-05; Andy, 2026-11-05). Version 13 adds each randomization's name (Andy,
 2026-11-08). Version 14 adds the mixing boxes (ADR 0025; Andy, 2026-11-11). Version 15 adds each
-stage's two speeds, for the GP_v2 Biomek project (ADR 0026; Andy, 2026-12-15). Older plans still open
+stage's two speeds, for the GP_v2 Biomek project (ADR 0026; Andy, 2026-12-15). Version 16 stores
+each stage's choices, its modes' names (or a mix step's type of mix), instead of Biomek values (ADR
+0026, rewritten; Andy, 2026-12-28). Older plans still open
 (ADR 0010, "Consequences"): version 1, with no experiment name; versions 1 and 2, with each tip
 change loading every probe its stages used, which is exactly where look-ahead loading put tips, so
 the same tips go on; versions 1 to 3, with no mixing, since plans couldn't mix before version 4;
@@ -120,13 +134,14 @@ versions 6 to 9, with every randomization source on new tips (`sharesTips` `fals
 `probes` dropped (its stages already hold what every run gave them); versions 6 to 12, with each
 randomization named `Randomization` and its place in the file's list (`Randomization1` for the
 first); versions 1 to 13, with no mixing boxes (their mix steps, if a file had made them by hand,
-are ordinary mix steps); versions 1 to 14, with their stages' and randomizations' settings
-translated from GP_v1's names to the modes they stood for, with those modes' speeds
-(`fromGpV1Settings`), since Biomek's GP_v2 project no longer has GP_v1's names.
+are ordinary mix steps); versions 1 to 15, with their stages' and randomizations' settings
+translated to the modes (or types of mix) their Biomek values stood for (`old-settings.md`): GP_v1's
+names in versions 1 to 14, GP_v2's names and speeds in version 15; a stage matching no mode is
+refused, naming it.
 
 Not in version 1:
-- **Upgrading files in place.** A version 1 to 14 file stays as it is; saving the plan again writes
-  version 15.
+- **Upgrading files in place.** A version 1 to 15 file stays as it is; saving the plan again writes
+  version 16.
 - **Undo history, and how a plan was being viewed** (such as which stage is open). A plan file holds
   only the plan (ADR 0010; `plan-history.md`).
 
@@ -135,7 +150,7 @@ Not in version 1:
 ### The format name and version
 - **`PLAN_FILE_FORMAT`** is `"biomek-tools transfer plan"`, so a file can be recognized as a plan
   file.
-- **`PLAN_FILE_VERSION`** is `15`, the format version written: it goes up only when what a plan file
+- **`PLAN_FILE_VERSION`** is `16`, the format version written: it goes up only when what a plan file
   holds changes, not with every release of the tools (ADR 0010).
 
 They are constants in the module, not in `config/`: changing either one means changing how files are
@@ -155,7 +170,7 @@ A plan file is written as one JSON object with these properties, in this order:
                    "constituents": [{ "name": "Dye", "amount": 10, "unit": "mM" }],
                    "osmolality": null }],
   "startingContents": [{ "labware": "Res", "well": "1", "components": { "Media": 12000 } }],
-  "stages": [{ "id": "1", "name": "Seeding", "settings": { "sourceTechnique": "…", "…": "…" } }],
+  "stages": [{ "id": "1", "name": "Seeding", "settings": { "sourceMode": "…", "…": "…" } }],
   "operations": [{ "type": "transfer", "source": { "labware": "Res", "well": "1" },
                    "destination": { "labware": "Plate", "well": "A1" }, "volume": 50, "stage": "1" }],
   "tipChanges": { "start": { "tipType": "BC1070", "probes": [1, 2, 3, 4] } },
@@ -318,10 +333,12 @@ boxes"), `stages` a list of stage IDs:
 
 ### Version 15 (GP_v2 names and speeds, 2026-12-15)
 A version 15 file holds exactly what a version 14 file holds, with `"version": 15`, except that
-every stage's `settings`, and every randomization's `settings` that isn't `null`, have the eight
-settings of the stage list (`stage-list.md`), in its order: the two new ones are
-`sourceAspirateSpeed`, written after `sourceLiquidType`, and `destinationDispenseSpeed`, after
-`destinationLiquidType`.
+every stage's `settings`, and every randomization's `settings` that isn't `null`, have the **eight
+settings** of 2026-12-15, in this order: `sourceTechnique`, `sourceLiquidType`,
+`sourceAspirateSpeed`, `destinationTechnique`, `destinationLiquidType`, `destinationDispenseSpeed`,
+`sourceMix`, `destinationMix`. Builds of 2026-12-15 to 2026-12-28 wrote it (#160's and #161's;
+#161's with `Transfer_Above_v2` and its pair at a Non-Contact stage's source, and `T1` … `T5`
+for its mix steps); the tool no longer writes it.
 
 ```json
 "settings": { "sourceTechnique": "Transfer_Submerged_v1", "sourceLiquidType": "Fluids",
@@ -330,25 +347,42 @@ settings of the stage list (`stage-list.md`), in its order: the two new ones are
   "sourceMix": null, "destinationMix": null }
 ```
 
-- **Opening a version 1 to 14 file**, settings are **translated** with `fromGpV1Settings`
-  (`transfer-designer.md`, "Plans made for GP_v1") before they're checked: each stage's (check 6)
-  and each randomization's (check 13, step 3a). So `Operation` with `Medium` opens as the Medium
-  mode (its GP_v2 technique, `Fluids` and its speed), `MixOnly2` with `Medium` as a mix step's end,
-  and a pair GP_v1 didn't have keeps its names with no speed. The file stays as it is (section 2).
+### Version 16 (stages store choices, 2026-12-28)
+A version 16 file holds exactly what a version 15 file holds, with `"version": 16`, except that every
+stage's `settings`, and every randomization's `settings` that isn't `null`, have the **five
+settings** of the stage list (`stage-list.md`), in its order:
+
+```json
+"settings": { "sourceMode": "Medium", "destinationMode": "Non-Contact", "mixType": null,
+  "sourceMix": null, "destinationMix": null }
+```
+
+- **Opening a version 1 to 15 file**, settings are **translated** by `old-settings`'
+  `toCurrentSettings` (`old-settings.md`) before they're checked: each stage's (check 6) and each
+  randomization's (check 13, step 3a), with the form the file's version wrote: **versions 1 to 14**
+  `"gpV1"`, **version 15** `"gpV2"`. So `Operation` with `Medium` (version 14) and
+  `Transfer_Submerged_v1`, `Fluids` and 150 µL/s (version 15) both open as the Medium mode,
+  `Transfer_Above_v1` as Non-Contact (its former name), a mix step as its type of mix, and an end
+  matching no mode is refused, naming the stage. The file stays as it is (section 2).
+- **Opening a version 16 file**, settings go through the same function with the form `"current"`,
+  which only replaces former mode and type names (`config/former-names.js`; decision 6), so a mode
+  renamed after the file was saved still opens.
 - A version 1 to 14 file whose settings (a stage's, or a randomization's) are an object holding
   `sourceAspirateSpeed` or `destinationDispenseSpeed` is refused, as a version 1 to 3 file holding a
-  mix is (section 5): it holds what its version never held.
-- A version 15 file's settings aren't translated: settings with six properties are refused by the
-  stage list as missing the two speeds, and GP_v1's names in a version 15 file are kept as they
-  are (no mode; the tool never writes them).
-- Why a new version: a version 14 tool would refuse the speeds with a stage-list message that
-  doesn't say the file is newer, and a version 15 tool must know whether to translate (ADR 0010).
+  mix is (section 5): it holds what its version never held. (Unchanged from 2026-12-15.)
+- A version 16 file's settings in an older form (six or eight settings) are refused by the stage
+  list as missing the new settings (`stage 1: ` and its message), and a version 15 file's settings
+  in the new form match no mode (its technique missing), with `old-settings`' message: neither is
+  guessed from its shape.
+- Why a new version (decision 7e, a choice made for Andy): a version 15 tool would refuse the new
+  settings with a stage-list message that doesn't say the file is newer, and a version 16 tool must
+  know which form to translate from (ADR 0010).
 
 ### Checks on opening
 Opening a file checks, in this order:
 1. **The text is JSON**, and holds an object.
 2. **The format**: `format` is `PLAN_FILE_FORMAT`.
-3. **The version**: `version` is `15`, `14`, `13`, `12`, `11`, `10`, `9`, `8`, `7`, `6`, `5`, `4`,
+3. **The version**: `version` is `16`, `15`, `14`, `13`, `12`, `11`, `10`, `9`, `8`, `7`, `6`, `5`, `4`,
    `3`, `2` or `1`. (The list said `12` to `1` until 2026-11-11, though version 13 was read; it now names every
    version read.)
 4. **The properties**: exactly those listed above for the file's version, none missing (except
@@ -393,10 +427,14 @@ Opening a file checks, in this order:
    checks the rest. Then, in a version 1, 2 or 3 file, `settings` can't hold `sourceMix` or
    `destinationMix` (plans couldn't mix then), and both are added as `null` before the stage list
    checks them, so the stage doesn't mix. Then, in a version 1 to 14 file (2026-12-15), `settings`
-   can't hold `sourceAspirateSpeed` or `destinationDispenseSpeed`, and is translated with
-   `fromGpV1Settings` before the stage list checks it (section 3, "Version 15"). These steps apply
-   only when `settings` is an object; anything else goes to the stage list unchanged, for its own
-   message.
+   can't hold `sourceAspirateSpeed` or `destinationDispenseSpeed`. Then, **in every file**
+   (2026-12-28), `settings` goes through `toCurrentSettings` with the form of the file's version
+   (`"gpV1"` for 1 to 14, `"gpV2"` for 15, `"current"` for 16; section 3, "Version 16"); a refusal is
+   reported as `stage 2: ` and its message. So the **order** within a stage's settings is: probes
+   (versions 1 and 2), mixes added (versions 1 to 3), no speeds (versions 1 to 14), the translation,
+   then the stage list's checks, then the transfer designer's (`changeStageSettings`: names, mixing,
+   a mix step's mixes). These steps apply only when `settings` is an object; anything else goes to
+   the stage list unchanged, for its own message (`toCurrentSettings` returns it unchanged).
 7. **Operations**, each in turn: checked by the operation list (its form and the stage rule), then
    its source and destination on the deck (`deck.checkWell`), then its `stage` one of the file's
    stages. **Each stage's transfers are together**, as the operation list always keeps them: a file
@@ -446,12 +484,13 @@ Opening a file checks, in this order:
        own message. Randomizations are taken in order and, within one, sources in order; the first
        source found wrong is reported. Then, in a version 6 to 9 file, each source that is an
        object gets `sharesTips: false`.
-    3a. **Settings, by version** (new in version 15; after step 3, before step 4): in a version 6
-       to 14 file, each randomization that is an object whose `settings` is an object has it
-       checked for the two speeds (an object holding `sourceAspirateSpeed` or
-       `destinationDispenseSpeed` is refused, section 5), then translated with `fromGpV1Settings`.
-       Randomizations are taken in order. `settings` that is `null`, or isn't an object, is left as
-       it is, for the later steps.
+    3a. **Settings, by version** (new in version 15, changed in 16; after step 3, before step 4):
+       in a file of version 6 and later, each randomization that is an object whose `settings` is
+       an object has it, in a version 6 to 14 file, checked for the two speeds (an object holding
+       `sourceAspirateSpeed` or `destinationDispenseSpeed` is refused, section 5), then, in every
+       version, translated by `toCurrentSettings` with the file's form (as check 6); a refusal is
+       reported as `randomization 1's settings: ` and its message. Randomizations are taken in
+       order. `settings` that is `null`, or isn't an object, is left as it is, for the later steps.
     4. **Renumbering**: their stage IDs (`beforeId`, each of `stages`' `stage`) are changed to the
        stages' new IDs (above).
     4a. **A run randomization's settings, by version** (new in version 12): in a version 6 to 11
@@ -460,7 +499,7 @@ Opening a file checks, in this order:
        checks, in this order, each with the message `setRandomization` or `setRandomizations` gives
        (after `randomizations: Randomization N: `): `settings` by the stage list's settings checks
        (`changeStageSettings`), then the mixing rule (section 3 of `transfer-designer.md`), then
-       not a mix step's (`MIX_STEP_MODE`); `tipType` one of `TIP_TYPES` (`setTipType`); `probes` by
+       a transfer stage's (`mixType` `null`); `tipType` one of `TIP_TYPES` (`setTipType`); `probes` by
        `setTipProbes`' rules, then smallest first. A randomization that isn't an object, or lacks
        any of the three, is refused before this step, by step 1, with `setRandomizations`' form message
        (it can't reach step 4a).
@@ -501,7 +540,7 @@ The module exports two constants and two functions.
 | Member | Description |
 |---|---|
 | `PLAN_FILE_FORMAT` | `"biomek-tools transfer plan"`. |
-| `PLAN_FILE_VERSION` | `15`, the version written. Versions 15 to 1 are read. |
+| `PLAN_FILE_VERSION` | `16`, the version written. Versions 16 to 1 are read. |
 | `planToText(plan, savedBy)` | Returns the plan file's text for `plan` (section 3). `savedBy` is text naming the tool and its version, e.g. `"transfer designer v0.2.0"`. Throws if `savedBy` isn't a name (`checkName`). |
 | `planFromText(text)` | Returns the plan in `text`, checked (section 3). Throws if anything in it is wrong, saying what and where. |
 
@@ -522,7 +561,7 @@ third). Messages from other modules (`transfer-designer`, `operation-list`, `sta
 |---|---|
 | Not JSON, or not an object | `it isn't a plan file: its contents aren't the JSON a plan file holds.` |
 | `format` isn't `PLAN_FILE_FORMAT` | `it isn't a transfer plan saved by this tool.` |
-| `version` is a whole number above `PLAN_FILE_VERSION` | `it was saved by a newer version of the tools (plan format 15). Open it with that version or a later one.` |
+| `version` is a whole number above `PLAN_FILE_VERSION` | `it was saved by a newer version of the tools (plan format 16). Open it with that version or a later one.` |
 | `version` is anything else | `its plan format version, "x", isn't one this tool knows.` |
 | A property is missing | `it's missing "stages".` With several, all are listed (`listNames`), in the order of section 3. |
 | An extra property | `it has "notes", which a plan file doesn't have.` With several, all are listed, in the order they appear. |
@@ -558,6 +597,8 @@ third). Messages from other modules (`transfer-designer`, `operation-list`, `sta
 | A stage's probes are refused (versions 1 and 2) | `stage 2: ` and `setTipProbes`'s message, e.g. `Probe 3 is listed more than once. List each probe once.` |
 | A stage's settings hold a mix (versions 1 to 3) | `stage 2's settings have "sourceMix", which a version 3 file's stages don't have.` (with the file's version, naming the first such setting) |
 | A stage's settings hold a speed (versions 1 to 14; 2026-12-15) | `stage 2's settings have "sourceAspirateSpeed", which a version 14 file's stages don't have.` (with the file's version, naming the first such setting in the settings' own order) |
+| A stage's settings from an older version match no mode or type of mix (`old-settings`; versions 1 to 15; 2026-12-28) | `stage 2: ` and `old-settings`' message, e.g. `stage 2: The source's settings from an older version (technique "Aspirate_Slow", liquid type "Cells", not mixing) match no pipetting mode for the source, so the plan can't be opened as it is. …` (the stage's place in the file's `stages`) |
+| A randomization's settings from an older version match nothing (2026-12-28) | `randomization 1's settings: ` and `old-settings`' message |
 | A randomization's settings hold a speed (versions 6 to 14; 2026-12-15) | `randomization 1's settings have "destinationDispenseSpeed", which a version 14 file's randomizations don't have.` (as above) |
 
 Stage IDs in messages are the file's own, so they can be found in the file.
@@ -679,59 +720,72 @@ row of section 5 has at least one test.
   - No other test's version or message changes: tests of version 1 to 8 files keep their files'
     versions.
 
-**Version 15** (2026-12-15, GP_v2 names and speeds, item 36)
-Expected names and speeds are worked out from `config/` (`modeSettings`, `MIX_STEP_MODE`), never
-typed out (CLAUDE.md, "Tests follow `config/`"); GP_v1's names are typed, since they're what old
-files hold.
-- A plan with a Slow-mixing source and Non-Contact destination stage, a Fast stage and a mix step,
-  saved, is written as version 15, each stage's `settings` holding the eight settings in the stage
-  list's order (`sourceAspirateSpeed` after `sourceLiquidType`, `destinationDispenseSpeed` after
-  `destinationLiquidType`), the mix step's speeds `null`; it opens as the same plan.
-- **Old plans are translated:** a version 14 file whose stages hold `OperationMix` and `Slow` at the
-  source (with a source mix) and `NonContact` and `Medium` at the destination, `Operation` and
-  `Fast` at both ends, and `MixOnly2` and `Medium` at both ends (a mix step) opens with the first
-  stage's ends the Slow mode mixing and Non-Contact (`modeOf` gives `"Slow"` and `"Non-Contact"`,
-  its mix kept), the second Fast at both ends, and the third a mix step with both speeds `null`.
-  Saving it writes version 15 with GP_v2's names and the speeds.
-- A version 14 file whose stage holds `Aspirate_Slow` and `Cells` (a pair GP_v1 didn't have) opens
-  with those names kept and a `null` speed at that end (`modeOf` `null`).
+**Version 16** (2026-12-28, option C, item 36; replacing the "Version 15" tests of 2026-12-15)
+Expected names are worked out from `config/` (`GP_V1_NAMES` in `config/former-names.js`, the modes'
+and types' properties), never typed out (CLAUDE.md, "Tests follow `config/`"); GP_v1's names are
+typed where a test builds an old file, since they're what old files hold. How each form is
+translated is tested in `old-settings.test.js`; these tests check that every place a plan file holds
+settings goes through it, with the right form, in the right order.
+- A plan with a Slow-mixing source and Non-Contact destination stage, a Fast stage, a Standard mix
+  step and a T type mix step (found by `usesMix` `false`), saved, is written as version 16, each
+  stage's `settings` holding the five settings in the stage list's order; it opens as the same plan.
+- **Version 1 to 14 files are translated** (`"gpV1"`): a version 14 file whose stages hold
+  `OperationMix` and `Slow` at the source (with a source mix) and `NonContact` and `Medium` at the
+  destination, `Operation` and `Fast` at both ends, and `MixOnly2` and `Medium` at both ends (a mix
+  step) opens as `{ sourceMode: "Slow", destinationMode: "Non-Contact" }` with its mix kept, Fast at
+  both ends, and a mix step of `GP_V1_NAMES`' type (Standard); saving it writes version 16.
+- **Version 15 files are translated** (`"gpV2"`): a version 15 file as #160's build wrote it (each
+  mode's own technique, liquid type and speed, with `Transfer_Above_v1` at a Non-Contact
+  destination: built in the test from `config/` and `FORMER_TECHNIQUES`), and one as #161's build
+  wrote it (the destination's pair at a Non-Contact stage's source; `T3` at both ends of a mix step
+  with a destination mix), each open with the same modes as the plan they were made from, the T3
+  step with both mixes `null`.
+- **A stage matching nothing is refused, naming it** (decision 7b): a version 14 file whose stage 2
+  holds `Aspirate_Slow` and `Cells` (a stand-in pair from before 2026-10-28) is refused with
+  `stage 2: ` and `old-settings`' message; a version 15 file whose stage 1's source speed is one no
+  source mode has, likewise with `stage 1: `; a version 9 file whose randomization (not run) has such
+  settings, with `randomization 1's settings: `.
+- **A randomization's settings:** a version 13 file with a randomization not yet run, whose
+  `settings` hold `Operation` and `Medium` at both ends, opens with `sourceMode` and
+  `destinationMode` Medium; a version 9 file with a run randomization (settings given, stages
+  present) has its settings translated, checked (step 4a) and dropped, as before, its stages
+  translated by check 6.
+- **Version 16 files:** settings with the eight settings of version 15 are refused with `stage 1: `
+  and the stage list's missing message (naming `sourceMode`, `destinationMode` and `mixType`); a
+  mode name not in `config/` (`"Fastest"`) is refused with `stage 1: ` and `changeStageSettings`'
+  message; former names are replaced (tested through `old-settings`' `toCurrentSettingsWith` in
+  its own tests; here, with `config/`'s empty maps, a version 16 file opens unchanged).
 - A version 14 file whose stage's settings hold `sourceAspirateSpeed` is refused with the
   speed-setting message of section 5, naming version 14; so is a version 9 file's randomization (not
   run, `settings` given) holding `destinationDispenseSpeed`, with the randomization message.
-- A version 15 file whose stage's settings have the six settings of version 14 is refused with
-  `stage 1: ` and the stage list's missing message, naming both speeds; a version 15 file holding
-  `Operation` and `Medium` with a speed of `150` opens with those names kept (no translation), not
-  as the Medium mode.
-- **A randomization's settings:** a version 13 file with a randomization not yet run, whose
-  `settings` hold `Operation` and `Medium` at both ends, opens with the Medium mode's settings at
-  both ends; a version 9 file with a run randomization (settings given, stages present) has its
-  settings translated, checked (step 4a) and dropped, as before, its stages translated by check 6.
+  (Unchanged from 2026-12-15.)
 - **The shared-tips plan:** `randomized-plan-v9.json` (`tests/fixtures/shared-tips/`) opens with
-  every stage's ends the Medium mode (`modeOf`), and saving it writes version 15. (Its Biomek files
+  every stage's ends the Medium mode (`modeOf`), and saving it writes version 16. (Its Biomek files
   are checked in `transfer-designer.md`, "Regression fixture".)
 - **Translation comes after the older steps:** a version 2 file (settings with `probes`, no mixes)
   holding `Operation` and `Slow` opens as the Slow mode, not mixing; a version 1 file holding
-  `OperationMix` with no mix (GP_v1's mixing technique without a mix, which the rule refuses) is
-  refused with `stage 1: ` and the mixing rule's message, as before, though the message now names
-  GP_v2's techniques (from `config/`), not the `OperationMix` in the file, since the check runs on
-  the translated settings.
-- **A damaged old file keeps its message** (from the specification review): a version 3 to 6 file
-  whose stage's settings hold `probes` is still refused by the stage list as an extra setting
-  naming `probes`; a version 5 file whose stage lacks `sourceMix` is still refused as missing it
-  (the message now listing all eight settings).
+  `OperationMix` with no mix (mixing technique without a mix) is refused with `stage 1: ` and
+  `old-settings`' message (`not mixing`), since a mismatch matches no mode (until 2026-12-28 it was
+  refused by the mixing rule).
+- **A damaged old file keeps its message** (from the specification review of 2026-12-15): a version
+  3 to 6 file whose stage's settings hold `probes` is still refused by the stage list as an extra
+  setting naming `probes`; a version 5 file whose stage lacks `sourceMix` is still refused as
+  missing it (the message listing the five settings); a version 14 file whose stage's settings hold
+  `"__proto__": {}` is refused by the stage list as an extra setting naming `__proto__`.
 - **Existing tests whose version numbers or settings change** (the specification changed, not the
-  tests' purpose): `PLAN_FILE_VERSION` is `15`; tests saving and checking "version 14" check
-  version 15; "a version above this one" uses version `16` and its message; a version `15` is read
-  where it gave the newer-version message before. **The helpers that make older files** (`asVersion14`
-  new, `asVersion13` and the others) also turn every stage's and randomization's settings back into
-  the GP_v1 form, with a test helper `toGpV1Settings` that is the reverse of `GP_V1_NAMES` for the
-  modes `config/` has (a mode's technique, or mixing technique, and liquid type back to the GP_v1
-  pair standing for it; `MIX_STEP_MODE` to `MixOnly2` and `Medium`; the two speeds removed), so an
-  older file looks as that version's tool wrote it. Tests of version 1 to 14 files keep their files'
-  versions.
+  tests' purpose): `PLAN_FILE_VERSION` is `16`; tests saving and checking "version 15" check
+  version 16; "a version above this one" uses version `17` and its message; a version `16` is read
+  where it gave the newer-version message before. **The helpers that make older files**
+  (`asVersion15` new, `asVersion14` and the others) turn every stage's and randomization's settings
+  back into that version's form: for version 15, each end's own technique (or mixing technique),
+  liquid type and speed from `biomekSettings` (so a Non-Contact stage holds the pair at the source,
+  as #161's build wrote; a separate test covers #160's form, above); for versions 1 to 14, the
+  GP_v1 form with the test helper `toGpV1Settings`, the reverse of `GP_V1_NAMES` read from
+  `config/former-names.js` (a mode and its mixing back to the pair standing for it; a Standard mix
+  step to `MixOnly2` and `Medium`). Tests of version 1 to 15 files keep their files' versions.
 - **Mixing must match the technique** (below): the version 7 test's files hold GP_v1's names, as a
-  version 7 file did; translated, `Operation` (Medium) with a `sourceMix` is still refused with the
-  mixing rule's message (now naming the GP_v2 techniques, from `config/`), and `OperationMix` opens.
+  version 7 file did; `Operation` (Medium) with a `sourceMix` is now refused with `stage 2: ` and
+  `old-settings`' message (it matches no mode), and `OperationMix` with one opens.
 
 **Version 14** (2026-11-11, mixing boxes, item 34)
 - A plan with two mixing boxes (one `"sameContents"` of two mix steps on BC1070 on 8 probes, one
@@ -873,8 +927,8 @@ files hold.
   with `{}`, or a well not on the grid is refused with `well labels: ` and `setWellLabels`'s
   message, not tidied.
 - **Mixing must match the technique:** a version 7 file whose stage 2 has a `sourceMix` with
-  `sourceTechnique` `"Operation"` (Medium) is refused with `stage 2: ` and the transfer designer's
-  message (`transfer-designer.md`, section 3, "Mixing"); with `"OperationMix"` it opens.
+  `sourceTechnique` `"Operation"` (Medium) is refused with `stage 2: ` and `old-settings`' message
+  (2026-12-28: until then the transfer designer's mixing message); with `"OperationMix"` it opens.
 - **Version 3:** a version 3 file (as saved before mixing) opens, each stage with `sourceMix` and
   `destinationMix` `null`; a version 3 file whose stage has a `sourceMix` gets the stage-mix
   message; a version 7 stage without `sourceMix` gets the stage list's missing-setting message.
