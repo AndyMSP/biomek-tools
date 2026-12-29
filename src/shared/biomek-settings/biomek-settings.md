@@ -23,7 +23,7 @@ and whether a stage's dispense touches the liquid.
 
 It's shared because modules of more than one kind need it: the file writer (`file-writer.md`, a
 shared module, which can't import tool code), `possible-contamination` (shared), and the transfer
-designer and its page. It imports only `config/` (and `error-messages` for its messages); never a
+designer (a tool, which re-exports it for its other modules). It imports only `config/` (and `error-messages` for its messages); never a
 tool's code.
 
 ## 2. Scope

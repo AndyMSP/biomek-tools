@@ -251,8 +251,9 @@ copying one writes out the plan's components. It isn't kept in the plan. ("Stock
 for a component as it's made up, such as a 10 mM drug stock.)
 
 **Stage**
-A group of operations that can run in any order and share one set of settings: the technique and
-liquid type at the sources and at the destinations (chosen as pipetting modes). Stages run one after
+A group of operations that can run in any order and share one set of settings: the pipetting mode
+at the sources and at the destinations (or, for a mix step, its type of mix), and its mixes.
+Stages run one after
 another; within a stage, the order isn't fixed. Tips aren't part of a stage: tip changes come
 between stages, and choose the tips and the probes the stages after them use. A stage may use
 several labware types; the file writer splits it into substages. The term says what a stage *is*, not who makes it: for now the user builds

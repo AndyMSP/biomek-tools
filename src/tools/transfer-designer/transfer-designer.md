@@ -457,8 +457,8 @@ file writer, this module and the page all use.
   the settings given to `changeStageSettings`; it checks the name is a mode for that end). It never
   resets the other end's mode or either end's mix (decision 7a: "nothing chosen is reset").
 - **Every end is a mode** (decision 7b): `changeStageSettings` refuses a mode name that isn't a mode
-  usable at that end in `config/` (section 5), so a plan never holds an end that isn't one, and the
-  page's `(not one of the modes)` is gone (`transfer-designer-page.md`). Settings from older builds
+  usable at that end in `config/` (section 5), so a plan never holds an end that isn't one, and a
+  caller never has to show one. Settings from older builds
   that match no mode are refused on the way in, naming the stage (`old-settings.md`).
 - **The pairing** (decision 7a): a destination mode may name the techniques its row must use at the
   source (`pairedSource`, and `pairedMixingSource` for a source that mixes, in `config/`).
@@ -511,7 +511,7 @@ may mix only if it can** (Andy, 2026-12-28, decision 7a; ADR 0007, "Mixing"):
 - **Choosing a mode keeps both ends' mixing**: a new mode with which a mixing end can't mix
   (choosing Non-Contact at a mixing destination, or a destination whose pair can't mix while the
   source mixes) is refused, never quietly unmixed; a caller turns the mixing off in the same
-  change (as the stage's box does, `transfer-designer-page.md`).
+  change.
 - **The default mix** is `DEFAULT_MIX` in `config/mixing.js` (below): what a tool gives an end
   when it switches mixing on, since it offers mixing only as on or off (Andy, 2026-10-29). An end
   that already mixes keeps its own mix, so a plan made with another default still runs as made.
