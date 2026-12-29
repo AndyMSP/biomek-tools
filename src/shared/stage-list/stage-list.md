@@ -13,14 +13,20 @@
 > wording. (The review point about an empty probes list, PR #37, moves with probes to the transfer
 > designer.)
 >
-> **Draft change (2026-12-15, GP_v2 speeds; roadmap item 36; ADR 0026):** a stage has **eight**
-> settings: two new ones, `sourceAspirateSpeed` and `destinationDispenseSpeed`, each `null` or a
-> number of µL/s above 0 (section 3), since in the GP_v2 Biomek project the lab's techniques take
-> their speeds from the stage worklist rather than from a liquid type. The four names stay, so a
-> liquid type can still be chosen (Andy, 2026-12-15). Sections 3 to 6. Settings with six
-> properties (the form before 2026-12-15) are refused as missing the two speeds; reading older plan
-> files is the plan file's job (`plan-file.md`). Written in the hands-off workflow; it becomes Final
-> once built and tested by Andy.
+> **Draft change (2026-12-15, GP_v2 speeds; roadmap item 36; ADR 0026):** replaced by the change
+> below before it was released: the eight settings of 2026-12-15 (four Biomek names and two speeds)
+> are no longer a stage's settings.
+>
+> **Draft (2026-12-28, option C, roadmap item 36):** a stage has **five** settings, `sourceMode`,
+> `destinationMode`, `mixType`, `sourceMix` and `destinationMix` (section 3): it stores the user's
+> **choices**, a pipetting mode's name at each end (or a type of mix, for a mix step), and its mixes,
+> never a Biomek technique, liquid type or speed, which are worked out from `config/` when needed
+> (`biomek-settings.md`; roadmap item 36, decision 7b, Andy, 2026-12-28). Sections 3 to 6. Settings
+> in any earlier form (six or eight properties) are refused as missing the new settings; reading
+> older plan files and copies is the transfer designer's `old-settings` module's job
+> (`old-settings.md`). Written in the hands-off workflow; still to review: every new message, and
+> the order of the combination checks. (Nothing here depends on the T types' aspirate volumes,
+> which aren't known yet: roadmap, "Technical debt".)
 
 ## 1. Purpose
 `stage-list.js` holds the stages of a **plan** (`docs/glossary.md`): each stage's ID, name and
@@ -40,10 +46,12 @@ Version 1 lets code add a stage (which makes its ID), rename it, change its sett
 look stages up.
 
 Not in version 1 (see `docs/roadmap.md`):
-- **Checking settings against the configuration**, such as whether a technique is one of
-  the pipetting modes in `config/pipetting-modes.js` or suits the tip type. This module checks only that each setting has the
-  right form (section 3). For v0.2.0 callers choose names from `config/`, and techniques aren't
-  checked against tip types (roadmap, "Technical debt").
+- **Checking settings against the configuration**, such as whether a mode's name is one of the
+  pipetting modes in `config/pipetting-modes.js`, a type of mix one of `config/mixing.js`'s, or
+  whether a technique suits the tip type. This module checks only that each setting has the right
+  form, and that the three names are combined as a transfer stage or a mix step has them
+  (section 3). Callers choose names from `config/` and check them (the transfer designer does), and
+  techniques aren't checked against tip types (roadmap, "Technical debt").
 - **Knowing about transfers.** Removing a stage that still has transfers isn't refused here; the
   transfer designer's logic module removes its transfers with it (section 3).
 - **Tips.** Tip changes, and the tip type they load, are the plan's own entries between stages
@@ -52,8 +60,9 @@ Not in version 1 (see `docs/roadmap.md`):
   uses all of them (ADR 0007, "Tip changes"), so probes are held by the transfer designer with the
   tip changes, not by stages.
 - **Replacing only some tips** (an `UnloadProbes` setting, ADR 0007).
-- **Checking a mix against the technique,** such as a mix with a technique that doesn't mix. The
-  transfer designer keeps them matched (ADR 0007, "Mixing"); this module checks each setting's form.
+- **Checking a mix against the mode or type,** such as a mix at an end whose mode can't mix, or a
+  mix in a mix step whose type mixes by itself. The transfer designer checks it (ADR 0007,
+  "Mixing"); this module checks each setting's form.
 - **Saving and loading** the list as a file.
 
 ## 3. Data model
@@ -73,16 +82,18 @@ Not in version 1 (see `docs/roadmap.md`):
   id: "3",
   name: "Seeding",
   settings: {
-    sourceTechnique: "Aspirate_Slow",
-    sourceLiquidType: "Cells",
-    destinationTechnique: "Dispense_Clean",
-    destinationLiquidType: "Cells",
-    sourceAspirateSpeed: 50,
-    destinationDispenseSpeed: null,
+    sourceMode: "Slow",
+    destinationMode: "Non-Contact",
+    mixType: null,
     sourceMix: { share: 90, times: 3, speed: 400 },
     destinationMix: null
   }
 }
+```
+A mix step's settings, for comparison:
+```js
+{ sourceMode: null, destinationMode: null, mixType: "Standard", sourceMix: null,
+  destinationMix: { share: 90, times: 3, speed: 400 } }
 ```
 (The names above are only examples. This module checks a name's form, not whether it's in
 `config/`.)
@@ -90,39 +101,42 @@ Not in version 1 (see `docs/roadmap.md`):
 - `id` is made by the list; code never chooses one (below).
 - `name` is chosen by the user: text that isn't blank and has no whitespace at the start or end.
   Two stages may have the same name (for example two "Seeding" stages).
-- `settings` is an object with exactly eight properties. Any missing or extra property is rejected,
+- `settings` is an object with exactly five properties. Any missing or extra property is rejected,
   so a typo such as `tiptype` is caught rather than stored. As in the operation list, only properties
   the object holds itself count.
 
-**Settings**
+**Settings** (2026-12-28, option C)
 
 | Setting | What it is | Form |
 |---|---|---|
-| `sourceTechnique` | the Biomek technique for aspirating from the sources, by name, as in Biomek Software | a name (below) |
-| `sourceLiquidType` | the Biomek liquid type at the sources, by name | a name |
-| `sourceAspirateSpeed` | how fast the tips aspirate from the sources, in µL/s, or `null` for none given | `null` or a speed (below) |
-| `destinationTechnique` | the Biomek technique for dispensing into the destinations, by name | a name |
-| `destinationLiquidType` | the Biomek liquid type at the destinations, by name | a name |
-| `destinationDispenseSpeed` | how fast the tips dispense into the destinations, in µL/s, or `null` for none given | `null` or a speed (below) |
+| `sourceMode` | the pipetting mode used at the sources, by name (`docs/glossary.md`, "Pipetting mode"), or `null` in a mix step | `null` or a name (below) |
+| `destinationMode` | the pipetting mode used at the destinations, by name, or `null` in a mix step | `null` or a name |
+| `mixType` | a mix step's type of mix, by name (`docs/glossary.md`, "Type of mix"), or `null` in a transfer stage | `null` or a name |
 | `sourceMix` | how the stage mixes its sources before aspirating, or `null` if it doesn't | `null` or a mix (below) |
 | `destinationMix` | how the stage mixes its destinations after dispensing, or `null` if it doesn't | `null` or a mix (below) |
 
+- **A stage stores choices, not Biomek values** (Andy, 2026-12-28, roadmap item 36, decision 7b):
+  the technique, liquid type and speed each end uses on the Biomek are worked out from the mode's
+  or type's name and the mixes, from `config/`, when they're needed (`biomek-settings.md`). So a
+  change to a mode in `config/` changes every plan that uses it, as a change to a labware type in
+  the deck description already does, and there's no copy of a mode's values in a plan to disagree
+  with `config/`. Until 2026-12-28 (unreleased) a stage held a technique, a liquid type and a speed
+  at each end.
 - A **name** is text that isn't blank and has no whitespace at the start or end (`checkName`,
-  `input-checks` module). Biomek finds these only by their exact names (`biomek.md`), so stray spaces
-  would make it fail.
-- **Sources and destinations each have a technique and a liquid type,** because Transfer From
-  File sets them separately, in its source configuration and its destination configuration
-  (B56358AF, 22-13 and 22-14). A stage may, for example, aspirate slowly and dispense above the
-  liquid so the tip stays clean.
-- **A speed** (new 2026-12-15; ADR 0026) is a number of µL/s above 0, like a mix's `speed`. There's
-  no upper limit here, as there's none on a mix's speed: Biomek's limits for a worklist speed aren't
-  known (`biomek.md`, "Not yet known"). `null` means the stage gives no speed for that end: the file
-  writer then leaves that end's speed column empty (`file-writer.md`), which is right for a
-  technique whose speeds don't come from the worklist, such as a mix step's. Which speed goes with
-  which technique is the caller's choice (the transfer designer's pipetting modes); this module only
-  checks the form. Each end has one speed because Transfer From File aspirates with the source's
-  technique and dispenses with the destination's (B56358AF, 22-13 and 22-14), so the source's
-  dispense speed and the destination's aspirate speed are never used.
+  `input-checks` module), as before for the Biomek names: a name with stray spaces would never
+  match `config/`.
+- **The two kinds of stage** (`docs/glossary.md`, "Stage", "Mix step"). The three names are
+  combined in one of exactly two ways:
+  - a **transfer stage**: `sourceMode` and `destinationMode` are both names, and `mixType` is
+    `null`;
+  - a **mix step**: `sourceMode` and `destinationMode` are both `null`, and `mixType` is a name.
+  Any other combination is refused (section 5), since it would be neither kind: the file writer
+  couldn't know what to write. Which kind a stage is can be read from its settings alone
+  (`mixType !== null` for a mix step). Whether a mix step's type allows mixes, and which, is the
+  caller's rule (the transfer designer's).
+- **Sources and destinations each have a mode,** because Transfer From File sets them separately,
+  in its source configuration and its destination configuration (B56358AF, 22-13 and 22-14). A
+  stage may, for example, aspirate slowly and dispense above the liquid so the tip stays clean.
 - **A mix** (`docs/glossary.md`, "Mix") is an object with exactly three properties, as only
   properties the object holds itself count (as for settings):
   - `share`: the share of the well's volume to mix, a percentage: a number above 0 and at most 100;
@@ -131,7 +145,8 @@ Not in version 1 (see `docs/roadmap.md`):
   - `speed`: how fast, in µL/s: a number above 0.
 
   The list stores its own copy of a mix, which can't be changed. Whether a stage mixes, and with
-  what values, is the caller's choice (ADR 0007, "Mixing"); this module only checks the form.
+  what values, is the caller's choice (ADR 0007, "Mixing"); this module only checks the form. Both
+  kinds of stage hold both mixes (each `null` or a mix), so the shape is the same for every stage.
 - **Labware types aren't settings.** A labware's type is a fact about the labware, not the stage,
   so it is stated once, in the deck description in `config/`, and looked up from there. That way a
   stage can't disagree with the labware its transfers use. Transfer From File needs all of a step's
@@ -201,8 +216,8 @@ stages = added.stageList;
 added.id;                                   // "1"
 
 stages = stages.rename("1", "Seeding, part 1");
-stages = stages.changeSettings("1", { ...seedingSettings, sourceAspirateSpeed: 250 });
-stages.get("1").settings.sourceAspirateSpeed;  // 250
+stages = stages.changeSettings("1", { ...seedingSettings, sourceMode: "Fast" });
+stages.get("1").settings.sourceMode;        // "Fast"
 stages = stages.remove("1");
 stages.has("1");                            // false
 ```
@@ -216,11 +231,13 @@ message says what is wrong and how to fix it. Values are shown with `describeVal
 |---|---|
 | `id` isn't in the list (any type of value) | `There's no stage "9" in the stage list.` |
 | `name` not text, blank, or with whitespace at the start or end | `checkName`'s three messages, naming `stage name`: `The stage name must be text, but got 5.` |
-| `settings` isn't an object (including `null` and lists) | `A stage's settings must be an object with sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but got null.` |
-| A setting is missing | `A stage's settings need sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but are missing "destinationLiquidType".` With several, all are listed in that order. |
-| Extra settings | `A stage's settings can only have sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix, but also got "probes".` With several, all are listed in the order they appear. |
-| A name setting not text, blank, or with whitespace at the start or end | `checkName`'s three messages, naming the setting in words: `source technique`, `source liquid type`, `destination technique`, `destination liquid type`. E.g. `The source technique " Aspirate_Slow" has spaces at the start or end. Remove them.` |
-| A speed setting is neither `null` nor a number above 0 (including `NaN`, `Infinity` and text) | `The source aspirate speed must be null (none given) or a number of µL/s above 0, but got 0.` (or `destination dispense speed`) |
+| `settings` isn't an object (including `null` and lists) | `A stage's settings must be an object with sourceMode, destinationMode, mixType, sourceMix and destinationMix, but got null.` |
+| A setting is missing | `A stage's settings need sourceMode, destinationMode, mixType, sourceMix and destinationMix, but are missing "mixType".` With several, all are listed in that order. |
+| Extra settings | `A stage's settings can only have sourceMode, destinationMode, mixType, sourceMix and destinationMix, but also got "probes".` With several, all are listed in the order they appear. |
+| A mode or type setting is neither `null` nor a name (text not blank, without whitespace at the start or end) | `null` is accepted; anything else gets `checkName`'s three messages, naming the setting in words: `source mode`, `destination mode`, `type of mix`. E.g. `The source mode " Slow" has spaces at the start or end. Remove them.` |
+| A mode at one end only | `A stage has a mode at both ends (a transfer stage) or at neither (a mix step), but this one has a source mode and no destination mode.` (or `a destination mode and no source mode`) |
+| Both modes and a type of mix | `A transfer stage has no type of mix, but mixType is "T3". Set mixType to null, or set both modes to null for a mix step.` |
+| No modes and no type of mix | `A stage without modes is a mix step, so it needs a type of mix, but mixType is null.` |
 | A mix setting is neither `null` nor an object (including lists) | `The source mix must be null (no mixing) or an object with share, times and speed, but got 5.` (or `destination mix`) |
 | A mix is missing a property | `The source mix needs share, times and speed, but is missing "speed".` With several, all are listed in that order. |
 | A mix has an extra property | `The source mix can only have share, times and speed, but also got "volume".` With several, all are listed in the order they appear. |
@@ -230,12 +247,12 @@ message says what is wrong and how to fix it. Values are shown with `describeVal
 
 The checks run in this order: `id` (for `rename`, `changeSettings`, `remove`, `get`), then `name`
 (for `add` and `rename`), then `settings`: the object check, missing settings, extra settings, then
-each setting in the order of the settings table (section 3): source technique, source liquid type,
-source aspirate speed, destination technique, destination liquid type, destination dispense speed,
-source mix, destination mix (2026-12-15; until then all four names came before the mixes, which is
-still so within each end); within a mix, its form, missing
-properties, extra properties, then `share`, `times` and `speed`. The first problem found is
-reported.
+each name setting's form in the order of the settings table (section 3): source mode, destination
+mode, type of mix; then **the combination** (2026-12-28): a mode at one end only, then both modes
+with a type of mix, then neither mode nor a type of mix; then source mix, destination mix (within a
+mix, its form, missing properties, extra properties, then `share`, `times` and `speed`). The first
+problem found is reported. (The combination comes after the names' forms, so a mode written `5` is
+reported as not text, not as a missing mode.)
 
 A failed call changes nothing: the original list is never touched, and a failed `add` doesn't use up
 an ID.
@@ -255,17 +272,24 @@ Each becomes at least one unit test in `stage-list.test.js`, inside `describe("s
 
 **Mixes**
 - `sourceMix` and `destinationMix` `null` are accepted; so is `{ share: 90, times: 3, speed: 400 }`,
-  and `{ share: 100, times: 1, speed: 0.5 }`.
+  and `{ share: 100, times: 1, speed: 0.5 }`; in a transfer stage and in a mix step alike.
 - A mix's properties may come in any order.
 
-**Existing tests** (2026-12-15): tests that build settings with six properties gain both speeds
-(e.g. `null` or a number), and the error messages listing the settings name all eight; what each
-test checks doesn't change.
+**The two kinds** (2026-12-28, option C)
+- A transfer stage's settings (`sourceMode` `"Slow"`, `destinationMode` `"Non-Contact"`, `mixType`
+  `null`) are accepted and stored as given; so are a mix step's (`sourceMode` and
+  `destinationMode` `null`, `mixType` `"T3"`), with both mixes `null` and with a `destinationMix`.
+  (The names are examples only: this module doesn't read `config/`.)
+- Names this module has never heard of, such as `"Aspirate_Slow"` as a mode and `"Whirl"` as a type,
+  are accepted (callers check names).
+- A stage's settings come back from `get` and `listStages()` with exactly the five properties.
 
-**Speeds** (2026-12-15)
-- `sourceAspirateSpeed` and `destinationDispenseSpeed` `null` are accepted; so are `50`, `150.5`
-  and `0.1`, and a large number such as `5000` (no upper limit).
-- A stage's speeds are stored as given, and come back from `get` and `listStages()`.
+**Existing tests** (2026-12-28): every test that builds settings (with eight properties since
+2026-12-15) builds the five instead, a transfer stage's unless the test is about mix steps; the
+error messages listing the settings name the five; the tests of the name settings' form check the
+three new names (`source mode`, `destination mode`, `type of mix`) instead of the four Biomek names;
+the **Speeds** tests of 2026-12-15 are removed, since a stage holds no speeds. What each remaining
+test checks doesn't change.
 
 **Renaming, changing, removing, looking up**
 - `rename` changes only the name; ID and settings are unchanged; the original list is unchanged.
@@ -290,25 +314,28 @@ test checks doesn't change.
 - `rename`, `changeSettings`, `remove` and `get` with `"9"`, and with `9`, give the not-in-list error.
 - Names `5`, `""`, `"   "` and `" Seeding"` give their errors, in `add` and in `rename`.
 - Settings `null`, `"x"` and `[]` give the object error; `[]` ends `but got a list.`
-- Settings missing `destinationLiquidType` give the missing error; missing `sourceTechnique` and
-  `destinationLiquidType` name both, in that order.
-- Settings with `technique` and `liquidType` (the earlier form) instead of the four source and
-  destination technique and liquid type settings give the missing error, naming those four and
-  both mixes.
-- Settings without `sourceMix` and `destinationMix` (the form before 2026-10-30) give the missing
-  error, naming both.
-- Settings with six properties, without `sourceAspirateSpeed` and `destinationDispenseSpeed` (the
-  form before 2026-12-15), give the missing error, naming both, in that order.
-- `sourceAspirateSpeed` `0`, `-1`, `"150"`, `NaN`, `Infinity`, `[]` and `{}` give the speed error;
-  `destinationDispenseSpeed` `0` names `destination dispense speed`.
+- Settings missing `mixType` give the missing error; missing `sourceMode` and `mixType` name both,
+  in that order.
+- Settings in every earlier form give the missing error, naming `sourceMode`, `destinationMode` and
+  `mixType` (the missing check runs before the extra one): with `technique` and `liquidType` (the
+  first form), with the six GP_v1-era settings (before 2026-12-15), and with the eight settings of
+  2026-12-15 (four Biomek names and two speeds).
+- Settings with the five and an extra `sourceTechnique` give the extra-setting error naming
+  `sourceTechnique`; with an extra `sourceAspirateSpeed`, naming it.
 - Settings with an extra `tiptype` give the extra-setting error, and so do settings with a
   `sourceLabwareType`.
 - Settings in the earlier form, with `tipType` and `changeTipsFirst`, give the extra-setting error,
   naming both, in the order they appear.
 - Settings in the form before 2026-10-30, with `probes`, give the extra-setting error, naming
   `probes`.
-- Each name setting given `5`, `""` and `" Aspirate_Slow"` gives its error, naming the setting in
-  words.
+- Each of `sourceMode`, `destinationMode` and `mixType` given `5`, `""` and `" Slow"` gives its
+  error, naming the setting in words (`source mode`, `destination mode`, `type of mix`); `null` is
+  accepted for each where the combination allows it.
+- **The combination:** `sourceMode` a name with `destinationMode` `null` and `mixType` `null` gives
+  the one-end message (`a source mode and no destination mode`); the reverse names `a destination
+  mode and no source mode`; a mode at one end only with a `mixType` gives the one-end message too
+  (it's checked first); both modes with `mixType` `"T3"` give the both message, quoting `"T3"`; all
+  three `null` give the no-type message.
 - `sourceMix` `5`, `"x"` and `[]` give the mix-form error; `destinationMix` `5` names `destination
   mix`.
 - A mix `{ share: 90, times: 3 }` gives the missing error, naming `speed`; `{ share: 90, times: 3,
@@ -316,6 +343,7 @@ test checks doesn't change.
 - `share` `0`, `-5`, `100.5`, `"90"` and `null` give the share error; `100` and `0.1` are accepted.
 - `times` `0`, `2.5`, `-1` and `"3"` give the times error.
 - `speed` `0`, `-1` and `"400"` give the speed error.
-- Checks run in order: `rename("9", "")` reports the missing stage; settings with a bad source technique
-  and a bad destination liquid type report the source technique; settings with a bad source aspirate
-  speed and a bad destination technique report the speed (the settings table's order).
+- Checks run in order: `rename("9", "")` reports the missing stage; settings with a bad source mode
+  (`5`) and a bad destination mode (`""`) report the source mode; settings with a bad `mixType` (`5`)
+  and both modes `null` report the type's form, not the combination; settings with a combination
+  problem and a bad `sourceMix` (`5`) report the combination.
