@@ -268,6 +268,19 @@
 > logic's; the page shows the trough refusal as Make's or Update's error (section 7, "2 · How to
 > mix").
 
+> **Draft changes (2026-12-28, option C, roadmap item 36; sections 7, 10 and 16):** a stage now
+> stores each end's pipetting mode by name, or a mix step's **type of mix** (`stage-list.md`,
+> `transfer-designer.md`), so: the mode menus, a stage's card and a transfer table's review read the
+> stored name (`modeOf`), and **`(not one of the modes)`, `custom` and `(other)` are gone**, since
+> every end is a mode; a stage's box shows `Can't mix` at either end when that end can't mix
+> (`canMix`, which takes the other end's mode into account); a mix step's box gains a **Type of
+> mix** menu, and under a T type shows only `Runs T3 in each well, as set in Biomek.`; the mixing
+> wizard gains a **4 · Type of mix** section after `3 · Tips`. Nothing else visible changes (a T
+> step's wells list says `as set in Biomek` where a mixed share would be, since it has none).
+> Written in the hands-off workflow (CLAUDE.md, "Workflows"); still to review: the new words; T
+> types' aspirate volumes not yet known (roadmap, "Technical debt"). They become Final once built
+> and tested by Andy.
+
 ## 1. Purpose
 The transfer designer's page: the screen where people plan an experiment's liquid handling. This
 specification covers the three page files:
@@ -1000,8 +1013,9 @@ and the palette (section 8).
 **A stage** (number: its place in the stage order, from 1; its name; count `N transfers`). Its card
 holds:
 - **its settings in one line**, gray, e.g. `↑ Slow ⟳   ↓ Non-Contact`: ↑ is the aspirate mode (at
-  the sources), ↓ the dispense mode (at the destinations), from `modeOf`, or `custom` if the
-  settings aren't one of the modes; a **⟳** after an end's mode means that end mixes. The two ends
+  the sources), ↓ the dispense mode (at the destinations), from `modeOf` (2026-12-28: every end is
+  a mode, so the `custom` of earlier builds is gone); a **⟳** after an end's mode means that end
+  mixes. The two ends
   sit 18px apart, with no `·` between them, and wrap onto two lines if the card is narrow (Andy,
   2026-10-30: modes and ⟳ only; the volumes are in the editing box and the contents card). (No
   probe count: a stage uses all its tips' probes, and the tip group's heading counts them.) Its
@@ -1121,7 +1135,8 @@ is; Andy, 2026-10-30), then:
 - otherwise `Show wells ▸` / `Hide wells ▾`, remembered as a stage's list is, showing a row per
   mixed well: `⟳ Plate1 A2`, then, where a transfer's volume goes, how much of the well is mixed:
   `33% of well` (its mixed share, rounded down; section 6), `too little` in red for the well causing
-  a mix problem, or `–` for the other wells of that row; then a `×` that stops mixing it
+  a mix problem, or `–` for the other wells of that row (for a T type, `as set in Biomek` in gray,
+  since it has no mix to work a share out from; 2026-12-28); then a `×` that stops mixing it
   (`unmixWell`; message `Stopped mixing Plate1 A2.`). Pointing at a row singles out its well on the
   deck, as for a transfer.
 
@@ -1484,15 +1499,14 @@ From the top:
     (`randomizationStageValues`): each end's mode and whether it mixes, the tip type and the probe
     count of its tip groups. A value every stage (or every tip group) shares shows as itself; where
     they differ (`null`) it shows
-    **Mixed**: the mode menu gains a first entry `Mixed` (in place of `(not one of the modes)`,
-    which a run randomization's menu never shows: a stage whose end isn't one of the modes counts
-    as differing), chosen; the Mix checkbox is indeterminate (a dash); the tip type and probes menus
+    **Mixed**: the mode menu gains a first entry `Mixed`, chosen; the Mix checkbox is indeterminate (a dash); the tip type and probes menus
     gain a first entry `Mixed`, chosen. Choosing `Mixed` again in a menu puts it back as it was.
-  - **Mix under a Mixed mode**: enabled when every stage's mode at that end can mix (`canMix`);
-    otherwise disabled, with the tooltip naming the first stage in stage order that can't: `Stage
-    5, “A1”, uses Non-Contact, which can't mix: choose a mode, or change that stage first.`, or,
-    for an end that isn't one of the modes, `Stage 5, “A1”, doesn't use one of the modes: choose a
-    mode, or change that stage first.` (so the card never offers what `runRandomization` refuses).
+  - **Mix under a Mixed mode**: enabled when that end can mix on every stage, with the modes it
+    would have (`canMix`, `transfer-designer.md`; 2026-12-28: the source's answer depends on the
+    destination's mode); otherwise disabled, with the tooltip naming the first stage in stage order
+    that can't: `Stage 5, “A1”, uses Non-Contact, which can't mix: choose a mode, or change that
+    stage first.` (so the card never offers what `runRandomization` refuses). The tooltip of
+    2026-11-05 for an end that isn't one of the modes is gone: every end is one.
   - **A Mix checkbox opened as Mixed** (indeterminate): a click cycles checked → unchecked → Mixed
     (indeterminate again, leaving each stage's mixing as it is). One opened checked or unchecked
     toggles as any checkbox, never showing Mixed.
@@ -1714,7 +1728,7 @@ in the Stages column.` Then a table from `transferTableStages` (with `renamedFro
 Sources), `From` (its wells, `Res1 1, then Res1 2`; a labeled well with its label, `Deep1 A4 ·
 Premix`, as on Sources), `Into` (`9 wells`), `Total` (µL, its
 transfers' volumes added, `1710 µL`, as numbers are shown, section 13), `Aspirate · Dispense`
-(each end's mode name, `modeOf`, `(other)` if none, with ` ⟳` after an end that mixes: `Slow ⟳ ·
+(each end's mode name, `modeOf`, with ` ⟳` after an end that mixes: `Slow ⟳ ·
 Medium`) and `Tips` (`4 × BC230`: probes × tip type). When a stage's largest amount is more than its tip
 type's value in `MIX_VOLUME_LIMITS` (`config/tip-types.js`), its Tips cell adds, in 11px gray, `up
 to ` and that largest amount, ` µL per well` (as numbers are shown, section 13), with the tooltip
@@ -1828,6 +1842,13 @@ From the top:
   (Decided in the specification review, 2026-11-11, over showing `3 probes` with a note: choosing
   `3 probes` would quietly change the probes to 1 to 3, and Update with nothing else changed would
   remake the box.) The Makes line names them the same way (`new BC230 tips on probes 2, 3, 4`).
+- **4 · Type of mix** (2026-12-28, roadmap item 36, decision 7d): a menu of the types
+  (`mixStepTypes()`), accessible name `Type of mix`, then a note (13px gray): for a type that takes
+  a mix, `Each well: 90% of the well, 3 times, at 400 µL/s.` (from `DEFAULT_MIX`); for a T type,
+  `Runs T3 in each well, as set in Biomek.`. A new wizard starts on `DEFAULT_MIX_STEP_TYPE`;
+  editing, on the box's type (`mixingBoxDraft`'s `type`). The draft carries it as `type`, so
+  changing only the type and pressing **Update** remakes the box (the logic counts it as a change).
+  It doesn't change the groups, so **Makes** doesn't change with it.
 - **Makes** (a section heading), from `mixingGroups(plan, draft, at)` on the wizard's draft, worked
   out again on every change:
   - With no wells: `Nothing yet: pick the wells to mix.` (gray).
@@ -2560,11 +2581,11 @@ Contains rows fit; section 15), so its menus show their whole names, such as `No
 - **A grid** with the stage's ends as columns, headed `Aspirate` and `Dispense`, and its settings
   as rows, each labeled once at the left (Andy, 2026-10-29: simpler and less cluttered, with no
   information lost). It has two rows. **Mode**: in each column a menu of the pipetting modes
-  for that end (`modesFor`), choosing one setting that end's technique, liquid type and speed
-  (the speed since 2026-12-15, roadmap item 36; nothing shown on the page changes)
-  (`modeSettings`, with `mixes` `true` when that end's Mix is checked, so it keeps mixing; a mode
-  that can't mix unchecks it, below); if the stage's settings at that end aren't one of the modes, its menu shows
-  `(not one of the modes)` first. The menus' accessible names are `Aspirate mode` and `Dispense
+  for that end (`modesFor`), showing the mode stored at that end (`modeOf`); choosing one stores
+  its name (`modeSettings`; 2026-12-28: the technique, liquid type and speed follow from it in
+  `config/`, `biomekSettings`), keeping both ends' Mix as they are, except that an end that then
+  can't mix is unchecked (below). (2026-12-28: the menu's `(not one of the modes)` entry is gone,
+  since every end is a mode.) The menus' accessible names are `Aspirate mode` and `Dispense
   mode`, since their column headings aren't their labels. **Mix**: in each column a checkbox,
   checked while that end mixes (Andy, 2026-10-29: on or off, with no options). Checking it gives
   the end `DEFAULT_MIX` (`transfer-designer.md`), or its own mix if it already had one; unchecking
@@ -2573,16 +2594,17 @@ Contains rows fit; section 15), so its menus show their whole names, such as `No
   doesn't mix): `Mix before aspirating: 90% of the well, 3 times, at 400 µL/s.`. When the saved
   stage mixes at that end and has transfers, the volume it works out to comes after "of the well":
   `(≈ 108 µL)`, or `(≈ 18–200 µL)` when its rows differ (`mixVolumes`).
-  - **A mode that can't mix** (Non-Contact): that end's Mix cell shows `Can't mix` in gray, with the
-    tooltip `Non-Contact can't mix.`, instead of a checkbox. Choosing it in the menu unchecks that
-    end's Mix in the draft; choosing a mode that can mix brings the checkbox back, unchecked.
-  - **An end that isn't one of the modes** (`(not one of the modes)`): its checkbox shows whether it
-    mixes, disabled, with the tooltip `Choose a mode to switch mixing.`, since the tool can't know
-    which technique mixes.
+  - **An end that can't mix** (`canMix` on the draft's two modes is `false`; today, a Non-Contact
+    destination): that end's Mix cell shows `Can't mix` in gray, with the tooltip `Non-Contact
+    can't mix.` (at the source: `The source can't mix with Slow at the source and Non-Contact at
+    the destination.`), instead of a checkbox. Choosing a mode that makes an end unable to mix
+    unchecks that end's Mix in the draft; choosing modes with which it can brings the checkbox back,
+    unchecked. Since the source's answer depends on the destination's mode, both cells are worked
+    out again when either menu changes (with today's `config/` the source can always mix).
 
-  **Save** builds the stage's settings from the draft, end by end: the chosen mode's settings, with
-  its mixing technique when that end's Mix is checked (`modeSettings`), and the end's mix
-  (`DEFAULT_MIX`, its own mix, or `null`); then `changeStageSettings`, which checks them.
+  **Save** builds the stage's settings from the draft: each end's mode name (`modeSettings`), each
+  end's mix (`DEFAULT_MIX`, its own mix, or `null`), and `mixType` `null`; then
+  `changeStageSettings`, which checks them.
 
   ```
               ASPIRATE      DISPENSE
@@ -2606,13 +2628,19 @@ Contains rows fit; section 15), so its menus show their whole names, such as `No
 **Save** renames it (if the name changed) and changes its settings as one edit (message `Saved stage
 2, “Drugs”.`). Settings the box doesn't offer, such as the stage's mixes, are kept as they are.
 
-**A mix step's box** (280px): **Name**; then a note saying how it mixes, from its `destinationMix`:
-`Mixes each well: 90% of the well (≈ 108 µL), 3 times, at 400 µL/s.`, with the volume as for a
-transfer stage's Mix tooltip (section 10, above), or `(no wells yet)` while it has none; then
-**Remove**, as for a stage (message `Removed stage 2, “Mix plate” and its 4 mixed wells.`, with
-an `Undo` button). No modes:
-a mix step's settings are its own (`transfer-designer.md`, "Mix steps"). (Andy, 2026-10-29: mixing
-has no options for now.)
+**A mix step's box** (280px): **Name**; then **Type of mix** (2026-12-28, roadmap item 36,
+decision 7d), a menu of the types (`mixStepTypes()`, in `config/` order: `Standard`, `T1` … `T5`),
+showing its type (`mixStepType`), accessible name `Type of mix`; then a note saying how it mixes:
+for a type that takes a mix, from its `destinationMix`: `Mixes each well: 90% of the well (≈ 108
+µL), 3 times, at 400 µL/s.`, with the volume as for a transfer stage's Mix tooltip (section 10,
+above), or `(no wells yet)` while it has none; for a T type, only `Runs T3 in each well, as set in
+Biomek.` (naming the type), with no mix settings; then **Remove**, as for a stage (message `Removed
+stage 2, “Mix plate” and its 4 mixed wells.`, with an `Undo` button). Choosing another type changes
+the note in the draft (to Standard: the note shows `DEFAULT_MIX`, as the logic gives it), and
+**Save** renames it and sets its type (`setMixStepType`) as one edit (message `Saved stage 2, “Mix
+plate”.`). No modes: a mix step's ends have none (`transfer-designer.md`, "Mix steps"). (Andy,
+2026-10-29: mixing has no options for now; the type is chosen, the mix isn't.) **A mixing box's mix
+step** shows the menu disabled, with the tooltip `Set in the mixing box.`, as its tips are.
 
 **A tip change's box**: **Tip type**, a button per tip type (`TIP_TYPES`), one chosen; **Probes**,
 buttons `1` to `8`, choosing how many probes get tips (`probesFor`), with every probe the tip change
@@ -3316,8 +3344,11 @@ group's tip type and probes from its heading), with what's expected. It checks:
   the nearest mix step and a new stage the nearest transfer stage; End's count leaves mixed wells
   out; the Biomek files write a mix step's row and file;
 - mixing: checking and unchecking Mix at each end, then Save, Undo and Redo; the card's ⟳; choosing
-  Non-Contact for Dispense on a stage whose destination mixes unchecks it and shows `Can't mix`; an
-  end `(not one of the modes)` shows a disabled checkbox; the tooltips' volumes; ⟳ badges on the open
+  Non-Contact for Dispense on a stage whose destination mixes unchecks it and shows `Can't mix`,
+  while the source's Mix stays as it was (checked or not), and Save keeps the source's mix (decision
+  7a: nothing chosen is reset); the mode menus show the stored names and never `(not one of the
+  modes)` (2026-12-28; the test of the disabled checkbox for such an end is removed); the tooltips'
+  volumes; ⟳ badges on the open
   stage's mixed wells only, red for the well causing a mix problem (a mix under 1 µL; that row's
   other wells blue; the red badge staying through later stages and End, with `Mix problem` in the
   key), yellow for a short mix (e.g. BC230 tips mixing a deep well holding
@@ -3543,6 +3574,23 @@ group's tip type and probes from its heading), with what's expected. It checks:
 - the version line: the built file's name and the line show the same version; a click selects the
   whole version, and it copies; a plan saved by the built file says the same version in `savedBy`;
   served unbuilt, the line ends `-unbuilt`.
+
+- **Types of mix** (2026-12-28, roadmap item 36; types found in `config/` by `usesMix`): a new mix
+  step's box shows `Type of mix` on `Standard` with the mix note; choosing a T type shows only `Runs
+  T3 in each well, as set in Biomek.` (the type's name), and Save sets it (one undo step; Undo brings
+  back Standard with its mix); the card's wells list shows `as set in Biomek`; a T step on a well
+  holding very little is no mix problem (no red badge), while the same step as Standard is; a mix
+  step of each type mixing an empty well is a contents problem, and Write files waits; the Biomek
+  files of a plan with a T3 step have `T3` at both ends of its row and empty mix columns; a mixing
+  box's mix step's menu is disabled with `Set in the mixing box.`; the mixing wizard's `4 · Type of
+  mix` starts on Standard, makes T type mix steps when a T type is chosen (each box's mix step
+  showing it), and, editing a box, Update with only the type changed remakes it, while Update with
+  nothing changed shows `Nothing to update: the mixing box already matches.`; a plan saved with a T
+  step reopens with it.
+- **Older plans open with their modes** (2026-12-28): a plan file of version 14 (GP_v1's names) and
+  one of version 15 as #161's build wrote it (a Non-Contact stage mixing at its source, a T3 mix
+  step) open with the same mode menus and types they had; a version 14 file with a stand-in name
+  shows `This file can't be opened: stage 2: …` and opens nothing.
 
 ## 17. The tutorial's hooks
 (ADR 0022; `src/tools/tutorial/tutorial-page.md`.) The tutorial file is this page, built with the
