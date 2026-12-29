@@ -1499,7 +1499,14 @@ added on 2026-10-28 (Andy).
        the source's speed and liquid type; a mixing source with a pair that has no mixing technique
        is refused as the mix is set. Config's check refuses a pair on any mode usable at the source
        (not supported; no mode needs it, and two demands would need a conflict rule nobody can
-       write yet).
+       write yet). **In config:** each mode has `pairedSource` and `pairedMixingSource` (Non-Contact:
+       `Transfer_Above_v2` and `Temp_Transfer_Above_Mix_v2`; the others `null`); config's tests
+       check a pair is only on a destination-only mode, `pairedMixingSource` only with
+       `pairedSource`, and neither is a source mode's own technique. **As you edit:** a stage's
+       settings follow from four choices (source mode, destination mode, each end's mixing), never
+       from the order they were made; nothing chosen is reset; changing the destination can switch
+       the source's technique (pair ↔ its own mode's), changing the source never touches the
+       destination; one function does this everywhere modes are set.
     7. **All Biomek names are to be reviewed when Andy is back at the Biomek** (after 2027-01-02),
        including `Temp_Transfer_Above_Mix_v2` and T1 to T5, which don't follow the naming rules of
        2026-12-15 yet. Until then the specifications use today's names.
