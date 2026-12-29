@@ -1693,6 +1693,13 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **No volume check for T type mix steps** (Andy, 2026-12-28; roadmap item 36, decision 7d). What
+  is done: a T1 to T5 mix step only refuses an empty well; the designer doesn't know how much each
+  T technique aspirates, so a well holding less than that passes and could fail on the Biomek. Why:
+  each type's volume is set inside the technique in Biomek, and isn't known here yet (to check
+  after 2027-01-02). Doing it properly: each type's aspirate volume in `config/mixing.js`, and the
+  designer refusing a T step on any well holding less, with a message naming the well. Until then,
+  a simulation run before any real run with a T step.
 - **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
   `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
   helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:
