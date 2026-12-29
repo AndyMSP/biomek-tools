@@ -1518,6 +1518,15 @@ added on 2026-10-28 (Andy).
        replacing former names; mix steps by their technique (`Mix_Only_v1` → Standard, `T3` →
        T3); an end matching nothing is refused, naming the stage. The function holds no names: its
        tables come from `config/former-names.js` and the modes in config.
+    7d. **Mix types** (Andy, 2026-12-28): Standard or T1 to T5, chosen in a mix step's box or in
+       the mixing wizard (a mixing box gives its type to all its mix steps), as in build 828; the
+       types and their techniques are listed in `config/mixing.js`, and a mix step stores its
+       type's **name** (7b). A **T type's row leaves the mix columns empty** (it reads no
+       variables; an empty cell means "not used"). **A T type stores no mix and skips the
+       share-based mix volume checks**, which test a mix it doesn't do; switching back to Standard
+       starts from the default mix. **Any type refuses an empty well.** Waiting on the Biomek:
+       each T type's aspirate volume, then a check that every well holds at least that much (the
+       specification marks this Draft until then).
     7a. **The pairing, done properly** (Andy, 2026-12-28; its first sentence replaced by 7b): a
        stage **stores** the technique that's
        written (a Non-Contact stage holds `Transfer_Above_v2`, or its mixing partner, at the
@@ -1538,7 +1547,8 @@ added on 2026-10-28 (Andy).
     7. **All Biomek names are to be reviewed when Andy is back at the Biomek** (after 2027-01-02),
        including `Temp_Transfer_Above_Mix_v2` and T1 to T5, which don't follow the naming rules of
        2026-12-15 yet. Until then the specifications use today's names.
-    **To check at the Biomek** (after 2027-01-02): what T1 to T5 do; how `Transfer_Above_v2`'s
+    **To check at the Biomek** (after 2027-01-02): what T1 to T5 do, and **how much each
+    aspirates** (then add it to `config/mixing.js` and check wells against it, decision 7d); how `Transfer_Above_v2`'s
     aspirate differs from `Transfer_Submerged_v1`'s; whether a mix step's 1 µL placeholder transfer
     matters to a T type; the largest speed accepted in `SrcAspSpeed` / `DestDispSpeed`; then a
     simulation run of GP_v2 with this PR's build (with a Non-Contact stage mixing at its source and
