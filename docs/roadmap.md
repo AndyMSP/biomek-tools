@@ -1529,7 +1529,10 @@ added on 2026-10-28 (Andy).
        type's **name** (7b). A **T type's row leaves the mix columns empty** (it reads no
        variables; an empty cell means "not used"). **A T type stores no mix and skips the
        share-based mix volume checks**, which test a mix it doesn't do; switching back to Standard
-       starts from the default mix. **Any type refuses an empty well.** Waiting on the Biomek:
+       starts from the default mix. **Any type refuses an empty well** through the existing check, not
+       a new one: a mix step's 1 µL placeholder transfer from an empty well is an overdraw, a
+       contents problem that holds back the Biomek files (`transfer-designer.md`, "Mix steps"),
+       which keeps decision D of 2026-11-11 (empty wells can be picked in a mixing box). Waiting on the Biomek:
        each T type's aspirate volume, then a check that every well holds at least that much (the
        specification marks this Draft until then).
     7a. **The pairing, done properly** (Andy, 2026-12-28; its first sentence replaced by 7b): a
