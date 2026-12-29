@@ -591,7 +591,8 @@ Last updated: 2026-11-30
   version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
   `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
   (`possible-contamination.md`); the trash's copied items version (`trash.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
-  GP_v2"; glossary "Pipetting mode". **Built (#160, 2026-12-15)**: code, tests and REPL of the
+  GP_v2"; glossary "Pipetting mode". **2026-12-28: #161's quick changes to be redone here, then
+  #160 merged before the simulation run** (item 36, decisions 5 to 7). **Built (#160, 2026-12-15)**: code, tests and REPL of the
   stage list, the transfer designer (`fromGpV1Settings`, copied items version 7), plan files
   (version 15, versions 1 to 14 translated), the file writer (19 columns) and both config files;
   the regression test committed failing first (83bb3a1); from the build's review, a `__proto__`
@@ -1471,8 +1472,34 @@ added on 2026-10-28 (Andy).
        `Stages.csv` (the Medium mode's names and speed, read from `config/`) and compares byte for
        byte; the changed test is committed first and shown to fail against the code before the
        change, then the code is changed until it passes.
-    **Still open (later):** what a plan naming a `_v1` technique should do once a `_v2` exists
-    (opened as it is, or translated); and a free speed per stage in place of the three modes.
+    **Decided 2026-12-28 (Andy), finishing the topic:**
+    5. **#161's quick changes are redone properly here, and #161 is closed unmerged.** Its code is
+       not carried over: the builder works from new specifications only. Its branch
+       (`transfer-above-v2`) is kept until this PR is merged, since build 828 comes from it and
+       matches the Biomek today; then it's deleted. What #161 needed stays needed and is specified
+       here: a Non-Contact row uses `Transfer_Above_v2` at both ends, or
+       `Temp_Transfer_Above_Mix_v2` at the source when the source mixes (it reads the source mix
+       from the worklist); `Transfer_Above_v1` is being deleted, so plans naming it open with v2; a
+       mix step has a type of mix, Standard or T1 to T5 (techniques reading no worklist variables),
+       chosen in its box or in the mixing wizard (`biomek.md` has the facts, 2026-12-16 and 17).
+       The pairing goes in the designer itself, so a setting the pairing can't do is refused as
+       it's made, not when files are written.
+    6. **Old names live only in config, in a new file, `config/former-names.js`,** with two
+       tables: `GP_V1_NAMES` (moved from `transfer-designer.js`; fixed history, never edited) and
+       each current technique's **former names** (e.g. `Transfer_Above_v1` under
+       `Transfer_Above_v2`). Every plan, paste and browser copy, of any format version, opens with
+       former names replaced by current ones, so a rename is a config change only: the new name
+       in `pipetting-modes.js` or `mixing.js`, the old one added to `former-names.js`. This
+       answers the open question below about `_v1` names once a `_v2` exists: translated.
+    7. **All Biomek names are to be reviewed when Andy is back at the Biomek** (after 2027-01-02),
+       including `Temp_Transfer_Above_Mix_v2` and T1 to T5, which don't follow the naming rules of
+       2026-12-15 yet. Until then the specifications use today's names.
+    **To check at the Biomek** (after 2027-01-02): what T1 to T5 do; how `Transfer_Above_v2`'s
+    aspirate differs from `Transfer_Submerged_v1`'s; whether a mix step's 1 µL placeholder transfer
+    matters to a T type; the largest speed accepted in `SrcAspSpeed` / `DestDispSpeed`; then a
+    simulation run of GP_v2 with this PR's build (with a Non-Contact stage mixing at its source and
+    a T type mix step), then a real run with liquid.
+    **Still open (later):** a free speed per stage in place of the three modes.
     It changes what goes into the Biomek files, so a simulation run of GP_v2 with designer-written
     files comes before any real run.
 
