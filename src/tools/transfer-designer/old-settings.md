@@ -60,7 +60,14 @@ unchanged** (the same value), so the stage list reports them with its usual mess
 **`"current"`**: only former names are replaced: an own `sourceMode` or `destinationMode` that is a
 key of `FORMER_MODE_NAMES` becomes its value, and an own `mixType` that is a key of
 `FORMER_MIX_TYPE_NAMES` becomes its value (decision 6: every plan, of any version, opens with former
-names replaced). Everything else is kept as it is. Nothing is ever refused.
+names replaced). Everything else is kept as it is. Nothing is ever refused. Whenever it builds a new
+object (a name was replaced), it follows step 6 below: no property name is special, a `__proto__`
+property is kept as an own property, and the order is kept.
+
+**Every lookup in a former-names table is by own key only** (`Object.hasOwn`), in every form
+(`FORMER_MODE_NAMES`, `FORMER_MIX_TYPE_NAMES`, `FORMER_TECHNIQUES`, and finding a pair in
+`GP_V1_NAMES`), so a name such as `"toString"` or `"__proto__"` is never found through an object's
+prototype: it's simply not a former name.
 
 **`"gpV1"` and `"gpV2"`**, in this order:
 1. **Reading an end.** An end's **old values** are its own technique and liquid type (and, for
@@ -222,6 +229,14 @@ mode), never typed out, except the fixed GP_v1 names, which are history.
 **`"current"`**
 - Settings already current come back equal (a new object or the same: either is allowed) with no
   property changed; with `FORMER_MODE_NAMES` and `FORMER_MIX_TYPE_NAMES` empty, nothing changes.
+- **Own keys only:** `sourceMode` `"toString"` (and `destinationMode` `"__proto__"`, `mixType`
+  `"constructor"`) in the current form comes back unchanged, with the real `config/` maps and with a
+  test map; in `"gpV2"`, a technique `"toString"` isn't taken for a former technique (it matches
+  nothing, with its message).
+- **`__proto__` in the current form** (plan-file's version 16 path): current settings with an own
+  `__proto__` property (made with `JSON.parse`), with a former mode name replaced through a test
+  map, come back with `__proto__` as an own property, after the five, the prototype
+  `Object.prototype`; the same with nothing replaced.
 - Former names are replaced: tested by giving the function's lookup a small map in the test
   (`toCurrentSettingsWith`, section 4, with `FORMER_MODE_NAMES` `{ Old_mode: <a current mode's
   name> }` and `FORMER_MIX_TYPE_NAMES` `{ Old_type: <a current type's name> }`), so the replacement

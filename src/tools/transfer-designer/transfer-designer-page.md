@@ -1843,8 +1843,9 @@ From the top:
   `3 probes` would quietly change the probes to 1 to 3, and Update with nothing else changed would
   remake the box.) The Makes line names them the same way (`new BC230 tips on probes 2, 3, 4`).
 - **4 · Type of mix** (2026-12-28, roadmap item 36, decision 7d): a menu of the types
-  (`mixStepTypes()`), accessible name `Type of mix`, then a note (13px gray): for a type that takes
-  a mix, `Each well: 90% of the well, 3 times, at 400 µL/s.` (from `DEFAULT_MIX`); for a T type,
+  (`mixStepTypes()`), accessible name `Type of mix`, then a note (13px gray), chosen by
+  `mixStepTypeUsesMix`: for a type that takes a mix, `Each well: 90% of the well, 3 times, at 400
+  µL/s.` (from `DEFAULT_MIX`); for one that doesn't (a T type),
   `Runs T3 in each well, as set in Biomek.`. A new wizard starts on `DEFAULT_MIX_STEP_TYPE`;
   editing, on the box's type (`mixingBoxDraft`'s `type`). The draft carries it as `type`, so
   changing only the type and pressing **Update** remakes the box (the logic counts it as a change).
@@ -2630,13 +2631,19 @@ Contains rows fit; section 15), so its menus show their whole names, such as `No
 
 **A mix step's box** (280px): **Name**; then **Type of mix** (2026-12-28, roadmap item 36,
 decision 7d), a menu of the types (`mixStepTypes()`, in `config/` order: `Standard`, `T1` … `T5`),
-showing its type (`mixStepType`), accessible name `Type of mix`; then a note saying how it mixes:
-for a type that takes a mix, from its `destinationMix`: `Mixes each well: 90% of the well (≈ 108
-µL), 3 times, at 400 µL/s.`, with the volume as for a transfer stage's Mix tooltip (section 10,
-above), or `(no wells yet)` while it has none; for a T type, only `Runs T3 in each well, as set in
+showing its type (`mixStepType`), accessible name `Type of mix`; then a note saying how it mixes,
+chosen by whether the draft's type takes a mix (`mixStepTypeUsesMix`): for a type that takes one,
+from its `destinationMix`: `Mixes each well: 90% of the well (≈ 108 µL), 3 times, at 400 µL/s.`,
+with the volume as for a transfer stage's Mix tooltip (section 10, above), or `(no wells yet)`
+while it has none; for a type that doesn't (a T type), only `Runs T3 in each well, as set in
 Biomek.` (naming the type), with no mix settings; then **Remove**, as for a stage (message `Removed
-stage 2, “Mix plate” and its 4 mixed wells.`, with an `Undo` button). Choosing another type changes
-the note in the draft (to Standard: the note shows `DEFAULT_MIX`, as the logic gives it), and
+stage 2, “Mix plate” and its 4 mixed wells.`, with an `Undo` button). **Choosing another type**
+changes the note in the draft, again by `mixStepTypeUsesMix`: to a type that takes a mix from one
+that doesn't (T to Standard, not yet saved), the note shows `DEFAULT_MIX`'s share, times and speed
+**without a volume** (`Mixes each well: 90% of the well, 3 times, at 400 µL/s.`), since the stored
+stage has no mix yet for `mix-volumes` to work a volume out from (the logic gives it `DEFAULT_MIX`
+on Save); back to the stored type, the note shows the stage's own stored mix again, with its
+volume (`setMixStepType` to the same type keeps it). And
 **Save** renames it and sets its type (`setMixStepType`) as one edit (message `Saved stage 2, “Mix
 plate”.`). No modes: a mix step's ends have none (`transfer-designer.md`, "Mix steps"). (Andy,
 2026-10-29: mixing has no options for now; the type is chosen, the mix isn't.) **A mixing box's mix

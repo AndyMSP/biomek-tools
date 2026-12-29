@@ -162,11 +162,11 @@ needn't match the liquid moved: it's part of how to pipette, not a description o
 pipetting modes suit only one end; Non-Contact, for example, is for dispensing only.
 
 **Type of mix**
-How a mix step mixes, chosen by name: **Standard**, which mixes each well with the mix step's own
-mix (a share of the well, times and speed, from the stage worklist), or **T1** to **T5**, Biomek
-techniques that mix as set inside Biomek and read nothing from the worklist, so a mix step of a T
-type has no mix of its own. Each type's Biomek technique is in `config/mixing.js` (ADR 0026). A
-mixing box gives its type to every mix step it makes.
+A named way a mix step mixes, chosen by the user. One kind takes the mix step's own mix (a share of
+the well, times and speed) from the stage worklist; others mix as set inside Biomek and read
+nothing from the worklist, so a mix step of such a type has no mix of its own. Which types exist,
+and the Biomek technique each uses, are in `config/mixing.js` (ADR 0026; `transfer-designer.md`,
+"Mix steps"). A mixing box gives its type to every mix step it makes.
 
 **Plan**
 Everything the tools hold about one experiment's liquid handling: its experiment name, its

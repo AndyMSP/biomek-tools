@@ -601,7 +601,10 @@ third). Messages from other modules (`transfer-designer`, `operation-list`, `sta
 | A randomization's settings from an older version match nothing (2026-12-28) | `randomization 1's settings: ` and `old-settings`' message |
 | A randomization's settings hold a speed (versions 6 to 14; 2026-12-15) | `randomization 1's settings have "destinationDispenseSpeed", which a version 14 file's randomizations don't have.` (as above) |
 
-Stage IDs in messages are the file's own, so they can be found in the file.
+Two ways of naming a stage appear in messages: a **place** in the file's lists, unquoted, counting
+from 1 (`stage 2: …`, the second entry of `stages`; `randomization 1's settings: …`), and a stage's
+**ID**, quoted (`stage "9"`), which is the file's own ID, not the renumbered one, so both can be
+found in the file.
 
 ## 6. Test cases
 Each becomes at least one unit test in `plan-file.test.js`, inside `describe("plan-file", …)`. Each

@@ -511,7 +511,10 @@ may mix only if it can** (Andy, 2026-12-28, decision 7a; ADR 0007, "Mixing"):
 - **Choosing a mode keeps both ends' mixing**: a new mode with which a mixing end can't mix
   (choosing Non-Contact at a mixing destination, or a destination whose pair can't mix while the
   source mixes) is refused, never quietly unmixed; a caller turns the mixing off in the same
-  change.
+  change. A caller that, when a destination mode that can't mix (Non-Contact) is chosen, unchecks
+  that end's mixing in its own draft before saving is doing exactly that: the caller turning mixing
+  off in the same change, which the rule allows. "Nothing chosen is reset" and "never quietly
+  unmixed" are about this module: it never drops a mix by itself.
 - **The default mix** is `DEFAULT_MIX` in `config/mixing.js` (below): what a tool gives an end
   when it switches mixing on, since it offers mixing only as on or off (Andy, 2026-10-29). An end
   that already mixes keeps its own mix, so a plan made with another default still runs as made.
@@ -1248,7 +1251,8 @@ stages before the run, their settings and the tips each one's tip group loaded.
    group whose first stage is the plan's first, `START`'s tip change); each one left out leaves
    every stage or tip change as it is. For an end, on each stage: the mode is `forAll`'s if given,
    else the stage's own; whether it mixes is `forAll`'s if given, else the stage's own, except that
-   when a mode is given and, with the modes the stage then has, that end can't mix (`canMix`), and
+   when a mode is given at either end and, with the modes the stage then has, that end can't mix
+   (`canMix`: the source's ability to mix depends on the destination's mode, through its pair), and
    no mixing is given for it, that end's mixing turns off (as a stage's box does); its mix is the
    stage's own if it already mixed, else `DEFAULT_MIX`, or `null` when it doesn't mix. The stage's
    settings store the modes' names (section 3, "Pipetting modes"). **Refused, changing nothing**
@@ -2465,7 +2469,11 @@ Two files in `config/` (ADR 0009), which this module's tests check:
   It also exports `DEFAULT_PIPETTING_MODE`, the name of the mode a new plan's stage uses at both
   ends, e.g. `"Medium"`; it must be a mode usable at both ends. The file's header comment describes
   the two new properties, and its comment on the lab's modes says Non-Contact's pair is why a
-  Non-Contact row says `Transfer_Above_v2` at both ends.
+  Non-Contact row says `Transfer_Above_v2` at both ends. **Build notes:** the header comment
+  today names things that no longer exist; the builder removes or rewrites each: the reference to
+  `transfer-designer.md`, "Plans made for GP_v1" (now "Settings saved by older builds" and
+  `old-settings.md`), and the sentences saying a stage's technique, liquid type and speed are
+  matched or stored (a stage stores the mode's name).
 - **`config/tip-types.js`** exports `TIP_TYPES`: a non-empty list of tip type names, e.g.
   `["BC230", "BC1070"]`, each a name, none repeated.
 - **`config/mixing.js`** (new) exports `DEFAULT_MIX`: the mix an end gets when mixing is switched
@@ -2486,7 +2494,10 @@ Two files in `config/` (ADR 0009), which this module's tests check:
   mix speed comes from the worklist; Andy, 2026-10-29 and 2026-12-15), following Biomek's rule.
   **`DEFAULT_MIX_STEP_TYPE`**, the type of a new mix step with none to copy and of a mixing box
   whose draft gives none, `"Standard"`: a type with `usesMix` `true`, so a new mix step mixes with
-  `DEFAULT_MIX` as before. The file's header comment says what each is for and that this module's
+  `DEFAULT_MIX` as before. **Build notes:** the builder removes the header comment's and the
+  constant's comments about `MIX_STEP_MODE` (that a mix step "uses MIX_STEP_MODE at both ends",
+  the list of which tests check `MIX_STEP_MODE`, and its own comment block), and any mention of
+  `fromGpV1Settings` in either config file. The file's header comment says what each is for and that this module's
   tests check them. And `MIX_STEP_VOLUME`, a mixed well's
   placeholder transfer volume in µL, `1` (Andy, 2026-10-30), a number above 0; and
   `MIX_VOLUME_TOLERANCE` (new, 2026-11-11, item 34, decision A), how far apart, in percent of the
@@ -2582,6 +2593,7 @@ given; "returns the plan with …" means a new plan.
 | `isMixStep(plan, id)` | `true` if stage `id` is a mix step (its `mixType` isn't `null`); `false` for a transfer stage or an ID that isn't a stage. |
 | `mixStepTypes()` | the names of the types of mix, in `config/` order, as a new list: `["Standard", "T1", "T2", "T3", "T4", "T5"]` today (2026-12-28). |
 | `DEFAULT_MIX_STEP_TYPE` | (a constant) re-exported from `config/mixing.js`, e.g. `"Standard"`. |
+| `mixStepTypeUsesMix(name)` | (re-exported from `biomek-settings`, unchanged; 2026-12-28) whether a mix step of type `name` takes a destination mix (`true` for Standard, `false` for T1 to T5). Throws for a name that isn't a type. |
 | `mixStepType(plan, id)` | mix step `id`'s type of mix, e.g. `"T3"`. Throws if `id` isn't a mix step (`mixWells`' messages). |
 | `setMixStepType(plan, id, type)` | the plan with mix step `id` of type `type`, its mixes following (section 3, "Mix steps"); the same plan if it's that type already. Throws if `id` isn't a mix step, it's a mixing box's mix step, or `type` isn't one of `mixStepTypes()`. In the REPL's `transfer-designer` topic. |
 | `mixWells(plan, id, wells)` | the plan with mix step `id` mixing each of `wells` (each `{ labware, well }`, on the deck) it doesn't mix yet, as one edit; the same plan if it mixes them all already. Throws if `id` isn't a mix step, or a well isn't on the deck. |
@@ -2722,7 +2734,7 @@ The edits refused on a transfer table's stages (section 3, "Where it sits") thro
 | `canRemoveMixingBox(plan, id)` | `true` unless its mix steps are all the plan's stages. Throws if there's no such mixing box. |
 | `mixingBoxAt(plan, id)` | the mixing box with ID `id`, or `null`. |
 | `mixingBoxOf(plan, stageId)` | the ID of the mixing box owning stage `stageId`, or `null`. |
-| `mixingBoxDraft(plan, id)` | its draft, `{ way, wells, tipType, probes }`, read from its mix steps (section 3, "Its draft"), as new lists. Throws if there's no such mixing box. |
+| `mixingBoxDraft(plan, id)` | its draft, `{ way, wells, tipType, probes, type }` (`type` always given, its first mix step's type of mix; 2026-12-28), read from its mix steps (section 3, "Its draft"), as new lists. Throws if there's no such mixing box. |
 | `mixedContentsOf(plan, stageId)` | the components a mixing box's mix step's wells all hold just before the box, in the plan's `components` order (`[]` for nothing), or `null` when they differ (section 3). Throws if `stageId` isn't a mixing box's mix step. |
 | `isMixingBoxOutOfDate(plan, id)` | `true` if its groups now differ from its mix steps (section 3, "Out of date"). Throws if there's no such mixing box. |
 | `setMixingBoxes(plan, mixingBoxes)` | the plan with its mixing boxes replaced by `mixingBoxes`, each in the form of section 3, for a list already in the plan's own form, such as one read from a plan file. Strict (order of checks below). Throws `Mixing box 2: ` and the problem's message if not. |
@@ -2760,7 +2772,7 @@ nothing: the plan given is never touched. Messages from the shared modules (`ope
 |---|---|
 | `probesFor`: not a whole number from 1 to 8 | `The number of probes must be a whole number from 1 to 8, but got 9.` |
 | `modeSettings`: no such mode for that end | `"Non-Contact" isn't a pipetting mode for the source. The modes for the source are "Fast", "Medium", "Slow".` |
-| `changeStageSettings`: a transfer stage's mode isn't a mode for that end (2026-12-28) | `modeSettings`' message: `"Fastest" isn't a pipetting mode for the source. The modes for the source are "Fast", "Medium", "Slow".` (the source checked first) |
+| `changeStageSettings`: a transfer stage's mode isn't a mode for that end (2026-12-28) | `modeSettings`' message: `"Fastest" isn't a pipetting mode for the source. The modes for the source are "Fast", "Medium", "Slow".` (the destination checked first) |
 | `changeStageSettings`: a mix step's type isn't a type of mix (2026-12-28) | `"T9" isn't a type of mix. The types are "Standard", "T1", "T2", "T3", "T4", "T5".` (`mixStepTypes()`, in `config/` order) |
 | `changeStageSettings`: the destination mixes, and can't (`canMix`) | `The destination mixes, but Non-Contact can't mix. Turn the destination's mixing off, or choose another mode.` |
 | `changeStageSettings`: the source mixes, and can't (2026-12-28; can't happen with today's `config/`) | `The source mixes, but it can't with Slow at the source and Non-Contact at the destination. Turn the source's mixing off, or choose other modes.` |
@@ -3164,7 +3176,8 @@ order of checks.
   `DEFAULT_MIX_STEP_TYPE` the name of a type whose `usesMix` is `true`; `mixStepTypes()` gives the
   names in `config/` order. (`MIX_STEP_MODE`'s test is removed with it.)
 - `config/former-names.js` (2026-12-28, decision 6): `GP_V1_NAMES` holds exactly the eight pairs of
-  section 3 ("Configuration"), each standing for what the table says, and is frozen; every mode
+  section 3 ("Configuration"), typed out in the test (right here, unlike elsewhere: they're fixed
+  history, what old files hold, never changed with `config/`, as `old-settings.md` says), each standing for what the table says, and is frozen; every mode
   or type it stands for is a mode or type in `config/`, or a key of `FORMER_MODE_NAMES` or
   `FORMER_MIX_TYPE_NAMES`; `FORMER_TECHNIQUES`' values are each a current technique (a mode's
   `technique`, `mixingTechnique`, `pairedSource` or `pairedMixingSource`, or a type's technique),
@@ -3249,8 +3262,12 @@ pasting older copies below ("Copied items version 8").
   plan unchanged: a transfer stage, `"9"`, a mixing box's mix step, `"T9"`, `null`. In the table of
   which parts of the plan each edit may change, `setMixStepType` changes only `stageList`.
 - **A T type mix step and the volume checks:** a T step mixing a well holding less than the
-  smallest mix a Standard step allows (e.g. 0.05 µL above its dead volume, so a Standard step there
-  is a mix problem) has no mix problem (`stagesWithMixProblem` doesn't name it) and isn't short; the
+  smallest mix a Standard step allows has no mix problem. The well's volume is worked out from
+  `config/` (CLAUDE.md, "Tests follow `config/`"), never typed: its labware's `deadVolume` plus
+  `MIX_STEP_VOLUME` (so the placeholder transfer is no overdraw) plus half of `MIN_MIX_VOLUME`
+  divided by `DEFAULT_MIX.share` / 100 (so a Standard step's mix of what it holds is under
+  `MIN_MIX_VOLUME`, a mix problem); the test checks that a Standard step there is a mix problem
+  before relying on it. The T step (`stagesWithMixProblem` doesn't name it) and isn't short; the
   same step switched to Standard is a mix problem.
 - **Empty wells, every type** (decision 7d, decision D kept): a mix step of each type in
   `MIX_STEP_TYPES` mixing a well that holds nothing is a contents problem

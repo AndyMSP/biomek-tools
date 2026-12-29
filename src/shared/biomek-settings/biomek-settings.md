@@ -94,7 +94,7 @@ The module exports these functions. None changes what it's given.
 | `isMixStepType(name)` | `true` if `name` is the name of one of `MIX_STEP_TYPES`, else `false`. Never throws. |
 | `canMix(settings, end)` | for a transfer stage's settings, whether `end` can mix (section 3); the mixes in `settings` are ignored. Throws for a mix step's settings, an `end` that isn't one, or a mode name `config/` doesn't have at that end. |
 | `mixStepTypeUsesMix(name)` | whether a mix step of type `name` takes a destination mix (its `usesMix`). Throws for a name that isn't a type. |
-| `destinationTouchesLiquid(settings)` | whether the stage's dispense touches the liquid (section 3). Throws as `biomekSettings` does for an unknown name. |
+| `destinationTouchesLiquid(settings)` | whether the stage's dispense touches the liquid (section 3). Reads only the destination's mode (and the kind and the destination mix): an unknown `sourceMode` doesn't throw; an unknown `destinationMode` or `mixType` throws as `biomekSettings` does. |
 
 `settings` is a stage's settings as the stage list holds them (five properties). The functions
 don't check their form: only the properties named in section 3 are read.
@@ -125,6 +125,9 @@ messages still say what's wrong, with values shown by `describeValue` (`error-me
 | An end mixes, and its technique for mixing is `null` | `biomekSettings: the destination mixes, but Non-Contact at the destination has no technique for mixing.` (at the source with a paired destination: `the source mixes, but Non-Contact at the destination pairs the source with a technique that can't mix.`) |
 | `canMix` given a mix step's settings | `canMix: a mix step's ends don't use modes; its type of mix says whether it mixes.` |
 | `canMix` given an `end` that isn't one | `canMix: the end must be "source" or "destination", but got "middle".` |
+
+`destinationTouchesLiquid` never reads `sourceMode`, so an unknown source mode isn't an error
+there (only the destination decides whether the dispense touches the liquid).
 
 The checks run in this order: the kind (for `biomekSettings` and `destinationTouchesLiquid`); then
 the destination's mode, then the source's (the source's technique depends on the destination's
@@ -179,6 +182,8 @@ it fail for the wrong reason.
   `destinationMix` (found in `PIPETTING_MODES`; skipped if none).
 - `canMix` with a mix step's settings, with `end` `"middle"`, with an unknown mode.
 - `mixStepTypeUsesMix("T9")`.
+- `destinationTouchesLiquid` with `sourceMode` `"Fastest"` and a known destination mode doesn't
+  throw, and gives the destination mode's answer; with `destinationMode` `"Fastest"` it throws.
 - Nothing given is changed (the settings and their mixes are as they were).
 
 ## 7. REPL

@@ -324,9 +324,9 @@ test checks doesn't change.
   `sourceTechnique`; with an extra `sourceAspirateSpeed`, naming it.
 - Settings with an extra `tiptype` give the extra-setting error, and so do settings with a
   `sourceLabwareType`.
-- Settings in the earlier form, with `tipType` and `changeTipsFirst`, give the extra-setting error,
+- The five settings plus `tipType` and `changeTipsFirst` (the earlier form's) give the extra-setting error,
   naming both, in the order they appear.
-- Settings in the form before 2026-10-30, with `probes`, give the extra-setting error, naming
+- The five settings plus `probes` (the form before 2026-10-30) give the extra-setting error, naming
   `probes`.
 - Each of `sourceMode`, `destinationMode` and `mixType` given `5`, `""` and `" Slow"` gives its
   error, naming the setting in words (`source mode`, `destination mode`, `type of mix`); `null` is
