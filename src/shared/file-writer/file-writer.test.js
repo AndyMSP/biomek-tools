@@ -17,9 +17,12 @@ import { TIP_TYPES, MIX_VOLUME_LIMITS } from "../../../config/tip-types.js";
 import {
   MIN_MIX_VOLUME,
   DEFAULT_MIX,
-  MIX_STEP_MODE,
   MIX_STEP_VOLUME,
+  MIX_STEP_TYPES,
+  MIX_STEP_LIQUID_TYPE,
+  DEFAULT_MIX_STEP_TYPE,
 } from "../../../config/mixing.js";
+import { biomekSettings } from "../biomek-settings/biomek-settings.js";
 import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
 import {
@@ -32,6 +35,8 @@ import {
   addStage,
   addMixStep,
   mixWells,
+  setMixStepType,
+  stagesWithMixProblem,
   renameStage,
   setStageMix,
   addTransfer,
@@ -84,6 +89,9 @@ const STAGE_COLUMNS = [
 
 // The default pipetting mode, as config/pipetting-modes.js gives it: the mode a new plan's stages use.
 const DEFAULT_MODE = PIPETTING_MODES.find((mode) => mode.name === DEFAULT_PIPETTING_MODE);
+
+// The default type of mix, from config/mixing.js.
+const DEFAULT_TYPE = MIX_STEP_TYPES.find((type) => type.name === DEFAULT_MIX_STEP_TYPE);
 
 // The one component the tests put in wells.
 const MEDIA = "Media";
@@ -398,7 +406,7 @@ describe("file-writer", () => {
 
   test("one stage with one substage gives a tip-change row and a transfer row", () => {
     const plan = setTipProbes(withTransfersIn(planWithStages(1), ["1"]), START, [1, 2, 3, 4]);
-    const { settings } = plan.stageList.get("1");
+    const values = biomekSettings(plan.stageList.get("1").settings);
     const stages = fileNamed(write(plan), "Stages.csv");
     const lines = linesOf(stages);
     assert.equal(lines.length, 3);
@@ -410,25 +418,25 @@ describe("file-writer", () => {
       "",
       `${FOLDER_PATH}Stage01_A.csv`,
       "1,2,3,4",
-      settings.sourceTechnique,
-      settings.sourceLiquidType,
-      settings.destinationTechnique,
-      settings.destinationLiquidType,
+      values.sourceTechnique,
+      values.sourceLiquidType,
+      values.destinationTechnique,
+      values.destinationLiquidType,
       RESERVOIR.labwareType,
       PLATE.labwareType,
       ...Array(6).fill(""),
-      String(settings.sourceAspirateSpeed),
-      String(settings.destinationDispenseSpeed),
+      String(values.sourceAspirateSpeed),
+      String(values.destinationDispenseSpeed),
     ]);
   });
 
-  test("mixing at the source only fills the SrcMix columns with the row's mix volume, times and speed, and its SrcTechnique is the stored mixing technique", () => {
+  test("mixing at the source only fills the SrcMix columns with the row's mix volume, times and speed, and its SrcTechnique is the mode's mixing technique", () => {
     const plan = setStageMix(withTransfersIn(planWithStages(1), ["1"]), "1", "source", exampleMix());
     const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
     const volume = mixVolumes(plan).stages[0].rows[0].sourceMixVolume;
     assert.deepEqual(mixFieldsOf(row, "Src"), [String(volume), "3", "400"]);
     assert.deepEqual(mixFieldsOf(row, "Dest"), ["", "", ""]);
-    assert.equal(row.SrcTechnique, plan.stageList.get("1").settings.sourceTechnique);
+    assert.equal(row.SrcTechnique, biomekSettings(plan.stageList.get("1").settings).sourceTechnique);
     assert.equal(row.SrcTechnique, DEFAULT_MODE.mixingTechnique);
     assert.equal(row.DestTechnique, DEFAULT_MODE.technique);
   });
@@ -471,7 +479,7 @@ describe("file-writer", () => {
     );
   });
 
-  test("a mix step is written like any stage: MIX_STEP_MODE at both ends, empty SrcMix columns, the row's mix volume with DEFAULT_MIX's times and speed, and a file of each well into itself of MIX_STEP_VOLUME", () => {
+  test("a Standard mix step is written like any stage: its type's technique and MIX_STEP_LIQUID_TYPE at both ends, empty SrcMix columns, the row's mix volume with DEFAULT_MIX's times and speed, and a file of each well into itself of MIX_STEP_VOLUME", () => {
     let plan = withTransfersIn(planWithStages(1), ["1", "1"]);
     const { plan: withMixStep, id } = addMixStep(plan, null);
     plan = mixWells(withMixStep, id, [well(PLATE, "A1"), well(PLATE, "A2")]);
@@ -482,10 +490,10 @@ describe("file-writer", () => {
       [row.TransferFile, row.SrcTechnique, row.SrcLiquidType, row.DestTechnique, row.DestLiquidType],
       [
         `${FOLDER_PATH}Stage02_A.csv`,
-        MIX_STEP_MODE.technique,
-        MIX_STEP_MODE.liquidType,
-        MIX_STEP_MODE.technique,
-        MIX_STEP_MODE.liquidType,
+        DEFAULT_TYPE.technique,
+        MIX_STEP_LIQUID_TYPE,
+        DEFAULT_TYPE.technique,
+        MIX_STEP_LIQUID_TYPE,
       ],
     );
     assert.deepEqual([row.SrcLabwareType, row.DestLabwareType], [PLATE.labwareType, PLATE.labwareType]);
@@ -510,47 +518,119 @@ describe("file-writer", () => {
     assert.deepEqual(mixFieldsOf(row, "Dest"), ["89.9", "3", "150.5"]);
   });
 
-  test("speeds: a stage with defaultSettings() writes the default mode's speed in both speed columns", () => {
-    const plan = withTransfersIn(planWithStages(1), ["1"]);
-    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
-    const settings = defaultSettings();
+  test("a T type mix step writes its type's technique and MIX_STEP_LIQUID_TYPE at both ends, all six mix columns and both speeds empty, and its file as a Standard step's", (context) => {
+    const tType = MIX_STEP_TYPES.find((type) => !type.usesMix);
+    if (tType === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    let plan = withTransfersIn(planWithStages(1), ["1", "1"]);
+    const { plan: withMixStep, id } = addMixStep(plan, null);
+    plan = setMixStepType(mixWells(withMixStep, id, [well(PLATE, "A1"), well(PLATE, "A2")]), id, tType.name);
+    const result = write(plan);
+    const [, , row] = rowsOf(fileNamed(result, "Stages.csv"));
     assert.deepEqual(
-      [row.SrcAspSpeed, row.DestDispSpeed],
-      [String(settings.sourceAspirateSpeed), String(settings.destinationDispenseSpeed)],
+      [row.SrcTechnique, row.SrcLiquidType, row.DestTechnique, row.DestLiquidType],
+      [tType.technique, MIX_STEP_LIQUID_TYPE, tType.technique, MIX_STEP_LIQUID_TYPE],
     );
-    assert.equal(row.SrcAspSpeed, String(DEFAULT_MODE.speed));
+    assert.deepEqual([...mixFieldsOf(row, "Src"), ...mixFieldsOf(row, "Dest")], Array(6).fill(""));
+    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], ["", ""]);
+    assert.deepEqual(linesOf(fileNamed(result, "Stage02_A.csv")), [
+      "SourceLabware,SourceWell,DestLabware,DestWell,Volume",
+      `${PLATE.name},A1,${PLATE.name},A1,${volumeText(MIX_STEP_VOLUME)}`,
+      `${PLATE.name},A2,${PLATE.name},A2,${volumeText(MIX_STEP_VOLUME)}`,
+    ]);
   });
 
-  test("speeds: Slow at the source and Non-Contact at the destination write each mode's speed in its column", () => {
-    const settings = {
-      ...defaultSettings(),
-      ...modeSettings("source", "Slow"),
-      ...modeSettings("destination", "Non-Contact"),
-    };
-    const plan = changeStageSettings(withTransfersIn(planWithStages(1), ["1"]), "1", settings);
-    const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
-    // The speed of the mode called `name`, as the file writes it, e.g. "Slow" → "50".
-    const speedOf = (name) => String(PIPETTING_MODES.find((mode) => mode.name === name).speed);
-    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], [speedOf("Slow"), speedOf("Non-Contact")]);
+  test("a T type mix step on a well holding less than a Standard step's smallest mix has no mix problem", (context) => {
+    const tType = MIX_STEP_TYPES.find((type) => !type.usesMix);
+    if (tType === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    // The well holds half of what a Standard mix needs. (A mix takes its share of all a well holds,
+    // dead volume included, so such a well always also has a contents problem, its placeholder
+    // transfer drawing into the dead volume: the files are refused for that, whatever the type.)
+    const volume = MIN_MIX_VOLUME / 2 / (DEFAULT_MIX.share / 100);
+    let plan = addToWells(planWithStages(1), [well(PLATE, "A1")], MEDIA, volume);
+    const { plan: withMixStep, id } = addMixStep(plan, null);
+    const standard = mixWells(withMixStep, id, [well(PLATE, "A1")]);
+    assert.ok(stagesWithMixProblem(standard).has(id));
+    plan = setMixStepType(standard, id, tType.name);
+    assert.equal(stagesWithMixProblem(plan).has(id), false);
   });
 
-  test("speeds: 150.5 and 0.125 are written 150.5 and 0.125; 0.0004 is rounded to 0", () => {
+  test("techniques, liquid types and speeds come from biomekSettings, for every pair of modes, with and without each end's mix", () => {
     const base = withTransfersIn(planWithStages(1), ["1"]);
-    // The row's two speed columns for a stage given these two speeds.
-    const speedsOf = (sourceAspirateSpeed, destinationDispenseSpeed) => {
-      const settings = { ...defaultSettings(), sourceAspirateSpeed, destinationDispenseSpeed };
-      const [, row] = rowsOf(fileNamed(write(changeStageSettings(base, "1", settings)), "Stages.csv"));
-      return [row.SrcAspSpeed, row.DestDispSpeed];
-    };
-    assert.deepEqual(speedsOf(150.5, 0.125), ["150.5", "0.125"]);
-    assert.deepEqual(speedsOf(0.0004, 150), ["0", "150"]);
+    const mix = exampleMix();
+    for (const source of PIPETTING_MODES.filter((mode) => mode.ends.includes("source"))) {
+      for (const destination of PIPETTING_MODES.filter((mode) => mode.ends.includes("destination"))) {
+        for (const sourceMix of [null, mix]) {
+          for (const destinationMix of [null, mix]) {
+            const settings = {
+              ...defaultSettings(),
+              ...modeSettings("source", source.name),
+              ...modeSettings("destination", destination.name),
+              sourceMix,
+              destinationMix,
+            };
+            let plan;
+            try {
+              plan = changeStageSettings(base, "1", settings);
+            } catch {
+              continue; // an end that can't mix: the designer refuses it
+            }
+            const values = biomekSettings(settings);
+            const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+            assert.deepEqual(
+              [row.SrcTechnique, row.SrcLiquidType, row.DestTechnique, row.DestLiquidType, row.SrcAspSpeed, row.DestDispSpeed],
+              [
+                values.sourceTechnique,
+                values.sourceLiquidType,
+                values.destinationTechnique,
+                values.destinationLiquidType,
+                String(values.sourceAspirateSpeed),
+                String(values.destinationDispenseSpeed),
+              ],
+            );
+          }
+        }
+      }
+    }
   });
 
-  test("speeds: a null speed at one end (an end that isn't a mode) leaves that column empty and fills the other", () => {
+  test("a paired destination: the source writes the pair (its mixing pair when it mixes) with its own mode's speed, the destination its own technique", (context) => {
+    const paired = PIPETTING_MODES.find((mode) => mode.pairedSource !== null);
+    if (paired === undefined) {
+      context.skip("config/ has no destination mode with a pairedSource");
+      return;
+    }
+    const source = PIPETTING_MODES.find((mode) => mode.ends.includes("source"));
+    const settings = { ...defaultSettings(), sourceMode: source.name, destinationMode: paired.name };
     const base = withTransfersIn(planWithStages(1), ["1"]);
-    const settings = { ...defaultSettings(), sourceAspirateSpeed: null };
     const [, row] = rowsOf(fileNamed(write(changeStageSettings(base, "1", settings)), "Stages.csv"));
-    assert.deepEqual([row.SrcAspSpeed, row.DestDispSpeed], ["", String(DEFAULT_MODE.speed)]);
+    assert.deepEqual(
+      [row.SrcTechnique, row.DestTechnique, row.SrcAspSpeed, row.DestDispSpeed],
+      [paired.pairedSource, paired.technique, String(source.speed), String(paired.speed)],
+    );
+    if (paired.pairedMixingSource !== null) {
+      const mixing = changeStageSettings(base, "1", { ...settings, sourceMix: exampleMix() });
+      const [, mixingRow] = rowsOf(fileNamed(write(mixing), "Stages.csv"));
+      assert.equal(mixingRow.SrcTechnique, paired.pairedMixingSource);
+      assert.equal(mixingRow.DestTechnique, paired.technique);
+    }
+  });
+
+  test("rounding: numbers are written to 3 decimal places, a mix speed of 0.125 as 0.125 and 0.0004 as 0", () => {
+    const base = addTransfer(planWithStages(1), transferTo("1", "A1", 50));
+    // The row's destination mix speed for a mix of `speed` µL/s.
+    const speedOf = (speed) => {
+      const plan = setStageMix(base, "1", "destination", { share: 90, times: 3, speed });
+      const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
+      return row.DestMixSpeed;
+    };
+    assert.equal(speedOf(0.125), "0.125");
+    assert.equal(speedOf(0.0004), "0");
   });
 
   test("probes with a comma are quoted; a single probe isn't", () => {

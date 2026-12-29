@@ -7,18 +7,21 @@ import { StageList } from "./stage-list.js";
 // Returns valid settings, a new object each time, so a test can change it freely. They are the
 // example in stage-list.md, section 3. The names are only examples: stage-list checks a name's form,
 // not whether it's in config/, so these tests don't change when config/ does.
-// e.g. makeSettings() → { sourceTechnique: "Aspirate_Slow", sourceLiquidType: "Cells", … }
+// e.g. makeSettings() → { sourceMode: "Slow", destinationMode: "Non-Contact", mixType: null, … }
 function makeSettings() {
   return {
-    sourceTechnique: "Aspirate_Slow",
-    sourceLiquidType: "Cells",
-    destinationTechnique: "Dispense_Clean",
-    destinationLiquidType: "Cells",
-    sourceAspirateSpeed: 50,
-    destinationDispenseSpeed: null,
+    sourceMode: "Slow",
+    destinationMode: "Non-Contact",
+    mixType: null,
     sourceMix: { share: 90, times: 3, speed: 400 },
     destinationMix: null,
   };
+}
+
+// Returns a mix step's valid settings, a new object each time, e.g. makeMixStepSettings() →
+// { sourceMode: null, destinationMode: null, mixType: "T3", sourceMix: null, destinationMix: null }.
+function makeMixStepSettings() {
+  return { sourceMode: null, destinationMode: null, mixType: "T3", sourceMix: null, destinationMix: null };
 }
 
 // Returns a StageList made by adding a stage for each name in `names`, in order, with valid
@@ -32,9 +35,8 @@ function idsOf(list) {
   return list.listStages().map((stage) => stage.id);
 }
 
-// The eight settings as the object, missing and extra settings errors list them.
-const SETTING_NAMES_TEXT =
-  "sourceTechnique, sourceLiquidType, sourceAspirateSpeed, destinationTechnique, destinationLiquidType, destinationDispenseSpeed, sourceMix and destinationMix";
+// The five settings as the object, missing and extra settings errors list them.
+const SETTING_NAMES_TEXT = "sourceMode, destinationMode, mixType, sourceMix and destinationMix";
 
 describe("stage-list", () => {
   // --- Adding and IDs ---
@@ -131,23 +133,35 @@ describe("stage-list", () => {
     assert.deepEqual(on.get("1").settings.sourceMix, { share: 90, times: 3, speed: 400 });
   });
 
-  // --- Speeds (2026-12-15) ---
+  test("mixes are accepted in a mix step too", () => {
+    const settings = { ...makeMixStepSettings(), destinationMix: { share: 90, times: 3, speed: 400 } };
+    assert.deepEqual(new StageList().add("Mix", settings).stageList.get("1").settings, settings);
+  });
 
-  test("speeds null are accepted, and so are 50, 150.5, 0.1 and 5000 (no upper limit), at either end", () => {
-    for (const speed of [null, 50, 150.5, 0.1, 5000]) {
-      for (const setting of ["sourceAspirateSpeed", "destinationDispenseSpeed"]) {
-        const settings = { ...makeSettings(), [setting]: speed };
-        assert.deepEqual(new StageList().add("Seeding", settings).stageList.get("1").settings, settings);
-      }
+  // --- The two kinds (2026-12-28, option C) ---
+
+  test("a transfer stage's settings and a mix step's are accepted and stored as given", () => {
+    const transfer = { ...makeSettings(), sourceMix: null };
+    const mixStep = makeMixStepSettings();
+    const mixStepWithMix = { ...makeMixStepSettings(), destinationMix: { share: 90, times: 3, speed: 400 } };
+    for (const settings of [transfer, mixStep, mixStepWithMix]) {
+      assert.deepEqual(new StageList().add("Stage", settings).stageList.get("1").settings, settings);
     }
   });
 
-  test("a stage's speeds are stored as given, and come back from get and listStages()", () => {
-    const settings = { ...makeSettings(), sourceAspirateSpeed: 250, destinationDispenseSpeed: 150.5 };
-    const list = makeList("Seeding").changeSettings("1", settings);
-    assert.equal(list.get("1").settings.sourceAspirateSpeed, 250);
-    assert.equal(list.get("1").settings.destinationDispenseSpeed, 150.5);
-    assert.deepEqual(list.listStages()[0].settings, settings);
+  test('names this module has never heard of, such as "Aspirate_Slow" as a mode and "Whirl" as a type, are accepted', () => {
+    const transfer = { ...makeSettings(), sourceMode: "Aspirate_Slow", destinationMode: "Aspirate_Slow" };
+    const mixStep = { ...makeMixStepSettings(), mixType: "Whirl" };
+    for (const settings of [transfer, mixStep]) {
+      assert.deepEqual(new StageList().add("Stage", settings).stageList.get("1").settings, settings);
+    }
+  });
+
+  test("a stage's settings come back from get and listStages() with exactly the five properties", () => {
+    const list = makeList("Seeding");
+    const expected = ["sourceMode", "destinationMode", "mixType", "sourceMix", "destinationMix"];
+    assert.deepEqual(Object.keys(list.get("1").settings), expected);
+    assert.deepEqual(Object.keys(list.listStages()[0].settings), expected);
   });
 
   // --- Renaming, changing, removing, looking up ---
@@ -162,12 +176,9 @@ describe("stage-list", () => {
   test("changeSettings replaces all the settings; ID and name are unchanged; the original list is unchanged", () => {
     const original = makeList("Seeding");
     const newSettings = {
-      sourceTechnique: "Aspirate_Fast",
-      sourceLiquidType: "Water",
-      destinationTechnique: "Dispense_Dirty",
-      destinationLiquidType: "Water",
-      sourceAspirateSpeed: 250,
-      destinationDispenseSpeed: 150,
+      sourceMode: "Fast",
+      destinationMode: "Medium",
+      mixType: null,
       sourceMix: null,
       destinationMix: { share: 50, times: 2, speed: 100 },
     };
@@ -199,7 +210,7 @@ describe("stage-list", () => {
   test("listStages() gives stages in the order they were added, including after a rename or a change of settings", () => {
     const list = makeList("Seeding", "Treatment", "Staining")
       .rename("1", "Seeding, part 1")
-      .changeSettings("2", { ...makeSettings(), sourceLiquidType: "Water" });
+      .changeSettings("2", { ...makeSettings(), sourceMode: "Fast" });
     assert.deepEqual(idsOf(list), ["1", "2", "3"]);
   });
 
@@ -208,7 +219,7 @@ describe("stage-list", () => {
   test("changing the settings passed to add() afterwards doesn't change the list", () => {
     const settings = makeSettings();
     const { stageList, id } = new StageList().add("Seeding", settings);
-    settings.sourceTechnique = "Aspirate_Fast";
+    settings.sourceMode = "Fast";
     assert.deepEqual(stageList.get(id).settings, makeSettings());
   });
 
@@ -223,7 +234,7 @@ describe("stage-list", () => {
   test("changing the settings passed to changeSettings() afterwards doesn't change the list", () => {
     const settings = makeSettings();
     const list = makeList("Seeding").changeSettings("1", settings);
-    settings.sourceLiquidType = "Water";
+    settings.sourceMode = "Fast";
     assert.deepEqual(list.get("1").settings, makeSettings());
   });
 
@@ -245,7 +256,7 @@ describe("stage-list", () => {
         stage.id = "9";
       }, TypeError);
       assert.throws(() => {
-        stage.settings.sourceTechnique = "Aspirate_Fast";
+        stage.settings.sourceMode = "Fast";
       }, TypeError);
       assert.throws(() => {
         stage.settings.sourceMix.share = 10;
@@ -261,7 +272,7 @@ describe("stage-list", () => {
     const earlier = makeList("Seeding", "Treatment");
     earlier.add("Staining", makeSettings());
     earlier.rename("1", "Other");
-    earlier.changeSettings("2", { ...makeSettings(), sourceLiquidType: "Water" });
+    earlier.changeSettings("2", { ...makeSettings(), sourceMode: "Fast" });
     earlier.remove("1");
     assert.deepEqual(earlier.listStages(), [
       { id: "1", name: "Seeding", settings: makeSettings() },
@@ -315,67 +326,87 @@ describe("stage-list", () => {
     }
   });
 
-  test("settings missing destinationLiquidType give the missing error; missing sourceTechnique and destinationLiquidType name both, in that order", () => {
+  test("settings missing mixType give the missing error; missing sourceMode and mixType name both, in that order", () => {
     const list = new StageList();
-    const noDestinationLiquidType = makeSettings();
-    delete noDestinationLiquidType.destinationLiquidType;
-    assert.throws(() => list.add("Seeding", noDestinationLiquidType), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "destinationLiquidType".`,
+    const noMixType = makeSettings();
+    delete noMixType.mixType;
+    assert.throws(() => list.add("Seeding", noMixType), {
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "mixType".`,
     });
     const missingTwo = makeSettings();
-    delete missingTwo.destinationLiquidType;
-    delete missingTwo.sourceTechnique;
+    delete missingTwo.mixType;
+    delete missingTwo.sourceMode;
     assert.throws(() => list.add("Seeding", missingTwo), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceTechnique", "destinationLiquidType".`,
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceMode", "mixType".`,
     });
   });
 
-  test("settings in the earlier form, with technique and liquidType, give the missing error, naming the four technique and liquid type settings and both mixes", () => {
-    const earlierForm = { technique: "Aspirate_Slow", liquidType: "Cells" };
-    const missing =
-      '"sourceTechnique", "sourceLiquidType", "sourceAspirateSpeed", "destinationTechnique", "destinationLiquidType", "destinationDispenseSpeed", "sourceMix", "destinationMix"';
-    assert.throws(() => new StageList().add("Seeding", earlierForm), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing ${missing}.`,
-    });
-  });
-
-  test("settings without sourceMix and destinationMix (the form before 2026-10-30) give the missing error, naming both", () => {
-    const beforeMixing = {
-      sourceTechnique: "Aspirate_Slow",
-      sourceLiquidType: "Cells",
-      destinationTechnique: "Dispense_Clean",
-      destinationLiquidType: "Cells",
-      sourceAspirateSpeed: null,
-      destinationDispenseSpeed: null,
+  test("settings in every earlier form give the missing error, naming sourceMode, destinationMode and mixType", () => {
+    const mixes = { sourceMix: null, destinationMix: null };
+    const firstForm = { technique: "Aspirate_Slow", liquidType: "Cells" };
+    const gpV1Form = {
+      sourceTechnique: "Operation",
+      sourceLiquidType: "Medium",
+      destinationTechnique: "Operation",
+      destinationLiquidType: "Medium",
+      ...mixes,
     };
+    const gpV2Form = {
+      sourceTechnique: "Transfer_Submerged_v1",
+      sourceLiquidType: "Fluids",
+      sourceAspirateSpeed: 150,
+      destinationTechnique: "Transfer_Submerged_v1",
+      destinationLiquidType: "Fluids",
+      destinationDispenseSpeed: 150,
+      ...mixes,
+    };
+    assert.throws(() => new StageList().add("Seeding", firstForm), {
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceMode", "destinationMode", "mixType", "sourceMix", "destinationMix".`,
+    });
+    for (const settings of [gpV1Form, gpV2Form]) {
+      assert.throws(() => new StageList().add("Seeding", settings), {
+        message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceMode", "destinationMode", "mixType".`,
+      });
+    }
+  });
+
+  test("settings without sourceMix and destinationMix give the missing error, naming both", () => {
+    const beforeMixing = { sourceMode: "Slow", destinationMode: "Slow", mixType: null };
     const message = `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceMix", "destinationMix".`;
     assert.throws(() => new StageList().add("Seeding", beforeMixing), { message });
     assert.throws(() => makeList("Seeding").changeSettings("1", beforeMixing), { message });
   });
 
+  test("settings with the five and an extra sourceTechnique, or sourceAspirateSpeed, give the extra-setting error naming it", () => {
+    const start = `A stage's settings can only have ${SETTING_NAMES_TEXT}, but also got`;
+    assert.throws(() => new StageList().add("Seeding", { ...makeSettings(), sourceTechnique: "Operation" }), {
+      message: `${start} "sourceTechnique".`,
+    });
+    assert.throws(() => new StageList().add("Seeding", { ...makeSettings(), sourceAspirateSpeed: 50 }), {
+      message: `${start} "sourceAspirateSpeed".`,
+    });
+  });
+
   test("a setting that comes from a class, not the object itself, counts as missing", () => {
-    // A test-only class whose destination liquid type comes from a getter on the class, so the
-    // object itself doesn't hold it.
-    class SettingsWithClassLiquidType {
-      // Sets every setting except destinationLiquidType on the object itself.
+    // A test-only class whose type of mix comes from a getter on the class, so the object itself
+    // doesn't hold it.
+    class SettingsWithClassMixType {
+      // Sets every setting except mixType on the object itself.
       constructor() {
         const settings = makeSettings();
-        this.sourceTechnique = settings.sourceTechnique;
-        this.sourceLiquidType = settings.sourceLiquidType;
-        this.destinationTechnique = settings.destinationTechnique;
-        this.sourceAspirateSpeed = settings.sourceAspirateSpeed;
-        this.destinationDispenseSpeed = settings.destinationDispenseSpeed;
+        this.sourceMode = settings.sourceMode;
+        this.destinationMode = settings.destinationMode;
         this.sourceMix = settings.sourceMix;
         this.destinationMix = settings.destinationMix;
       }
 
-      // Returns the destination liquid type from the class, not from the object.
-      get destinationLiquidType() {
-        return "Cells";
+      // Returns the type of mix from the class, not from the object.
+      get mixType() {
+        return null;
       }
     }
-    assert.throws(() => new StageList().add("Seeding", new SettingsWithClassLiquidType()), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "destinationLiquidType".`,
+    assert.throws(() => new StageList().add("Seeding", new SettingsWithClassMixType()), {
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "mixType".`,
     });
   });
 
@@ -411,30 +442,58 @@ describe("stage-list", () => {
 
   test("missing settings are checked before extra ones", () => {
     const settings = { ...makeSettings(), tiptype: "BC230" };
-    delete settings.destinationLiquidType;
+    delete settings.mixType;
     assert.throws(() => new StageList().add("Seeding", settings), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "destinationLiquidType".`,
+      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "mixType".`,
     });
   });
 
-  test('each name setting given 5, "" and " Aspirate_Slow" gives its error, naming the setting in words', () => {
+  test('each of sourceMode, destinationMode and mixType given 5, "" and " Slow" gives its error, naming the setting in words', () => {
     const list = new StageList();
     const settingsInWords = [
-      ["sourceTechnique", "source technique"],
-      ["sourceLiquidType", "source liquid type"],
-      ["destinationTechnique", "destination technique"],
-      ["destinationLiquidType", "destination liquid type"],
+      ["sourceMode", "source mode", makeSettings()],
+      ["destinationMode", "destination mode", makeSettings()],
+      ["mixType", "type of mix", makeMixStepSettings()],
     ];
-    for (const [setting, words] of settingsInWords) {
+    for (const [setting, words, base] of settingsInWords) {
       const cases = [
         [5, `The ${words} must be text, but got 5.`],
         ["", `The ${words} is blank. Give it at least one character that isn't a space.`],
-        [" Aspirate_Slow", `The ${words} " Aspirate_Slow" has spaces at the start or end. Remove them.`],
+        [" Slow", `The ${words} " Slow" has spaces at the start or end. Remove them.`],
       ];
       for (const [value, message] of cases) {
-        assert.throws(() => list.add("Seeding", { ...makeSettings(), [setting]: value }), { message });
+        assert.throws(() => list.add("Seeding", { ...base, [setting]: value }), { message });
       }
     }
+  });
+
+  test("null is accepted for each name setting where the combination allows it", () => {
+    const list = new StageList();
+    assert.equal(list.add("Seeding", makeSettings()).stageList.get("1").settings.mixType, null);
+    const mixStep = list.add("Mix", makeMixStepSettings()).stageList.get("1").settings;
+    assert.equal(mixStep.sourceMode, null);
+    assert.equal(mixStep.destinationMode, null);
+  });
+
+  test("the combination: a mode at one end only, both modes with a type, and nothing at all are refused", () => {
+    const list = new StageList();
+    const oneEnd = "A stage has a mode at both ends (a transfer stage) or at neither (a mix step), but this one has";
+    assert.throws(() => list.add("S", { ...makeSettings(), destinationMode: null }), {
+      message: `${oneEnd} a source mode and no destination mode.`,
+    });
+    assert.throws(() => list.add("S", { ...makeSettings(), sourceMode: null }), {
+      message: `${oneEnd} a destination mode and no source mode.`,
+    });
+    assert.throws(() => list.add("S", { ...makeSettings(), destinationMode: null, mixType: "T3" }), {
+      message: `${oneEnd} a source mode and no destination mode.`,
+    });
+    assert.throws(() => list.add("S", { ...makeSettings(), mixType: "T3" }), {
+      message:
+        'A transfer stage has no type of mix, but mixType is "T3". Set mixType to null, or set both modes to null for a mix step.',
+    });
+    assert.throws(() => list.add("S", { ...makeMixStepSettings(), mixType: null }), {
+      message: "A stage without modes is a mix step, so it needs a type of mix, but mixType is null.",
+    });
   });
 
   test('sourceMix 5, "x" and [] give the mix-form error; destinationMix 5 names destination mix', () => {
@@ -548,8 +607,8 @@ describe("stage-list", () => {
     assert.throws(() => list.add("Seeding", { ...makeSettings(), sourceMix: 5, destinationMix: 5 }), {
       message: "The source mix must be null (no mixing) or an object with share, times and speed, but got 5.",
     });
-    assert.throws(() => list.add("Seeding", { ...makeSettings(), destinationLiquidType: "", sourceMix: 5 }), {
-      message: "The destination liquid type is blank. Give it at least one character that isn't a space.",
+    assert.throws(() => list.add("Seeding", { ...makeSettings(), destinationMode: "", sourceMix: 5 }), {
+      message: "The destination mode is blank. Give it at least one character that isn't a space.",
     });
   });
 
@@ -559,47 +618,23 @@ describe("stage-list", () => {
     });
   });
 
-  test("settings with six properties, without the two speeds (the form before 2026-12-15), give the missing error, naming both in that order", () => {
-    const { sourceAspirateSpeed, destinationDispenseSpeed, ...beforeSpeeds } = makeSettings();
-    assert.throws(() => new StageList().add("Seeding", beforeSpeeds), {
-      message: `A stage's settings need ${SETTING_NAMES_TEXT}, but are missing "sourceAspirateSpeed", "destinationDispenseSpeed".`,
-    });
-  });
-
-  test('sourceAspirateSpeed 0, -1, "150", NaN, Infinity, [] and {} give the speed error; destinationDispenseSpeed 0 names destination dispense speed', () => {
-    const list = new StageList();
-    for (const [speed, shown] of [
-      [0, "0"],
-      [-1, "-1"],
-      ["150", '"150"'],
-      [NaN, "NaN"],
-      [Infinity, "Infinity"],
-    ]) {
-      assert.throws(() => list.add("Seeding", { ...makeSettings(), sourceAspirateSpeed: speed }), {
-        message: `The source aspirate speed must be null (none given) or a number of µL/s above 0, but got ${shown}.`,
-      });
-    }
-    for (const speed of [[], {}]) {
-      assert.throws(() => list.add("Seeding", { ...makeSettings(), sourceAspirateSpeed: speed }), {
-        message: /^The source aspirate speed must be null \(none given\) or a number of µL\/s above 0, but got /,
-      });
-    }
-    assert.throws(() => list.add("Seeding", { ...makeSettings(), destinationDispenseSpeed: 0 }), {
-      message: "The destination dispense speed must be null (none given) or a number of µL/s above 0, but got 0.",
-    });
-  });
-
-  test("checks run in order: settings with a bad source aspirate speed and a bad destination technique report the speed", () => {
-    const settings = { ...makeSettings(), sourceAspirateSpeed: 0, destinationTechnique: "" };
+  test("checks run in order: a bad source mode and a bad destination mode report the source mode", () => {
+    const settings = { ...makeSettings(), sourceMode: 5, destinationMode: "" };
     assert.throws(() => new StageList().add("Seeding", settings), {
-      message: "The source aspirate speed must be null (none given) or a number of µL/s above 0, but got 0.",
+      message: "The source mode must be text, but got 5.",
     });
   });
 
-  test("checks run in order: settings with a bad source technique and a bad destination liquid type report the source technique", () => {
-    const settings = { ...makeSettings(), sourceTechnique: "", destinationLiquidType: 5 };
-    assert.throws(() => new StageList().add("Seeding", settings), {
-      message: "The source technique is blank. Give it at least one character that isn't a space.",
+  test("checks run in order: a bad mixType with both modes null reports the type's form, not the combination", () => {
+    assert.throws(() => new StageList().add("Seeding", { ...makeMixStepSettings(), mixType: 5 }), {
+      message: "The type of mix must be text, but got 5.",
+    });
+  });
+
+  test("checks run in order: a combination problem is reported before a bad sourceMix", () => {
+    assert.throws(() => new StageList().add("Seeding", { ...makeSettings(), destinationMode: null, sourceMix: 5 }), {
+      message:
+        "A stage has a mode at both ends (a transfer stage) or at neither (a mix step), but this one has a source mode and no destination mode.",
     });
   });
 
@@ -612,7 +647,7 @@ describe("stage-list", () => {
   test("a failed rename, changeSettings or remove leaves the list unchanged", () => {
     const list = makeList("Seeding");
     assert.throws(() => list.rename("1", ""));
-    assert.throws(() => list.changeSettings("1", { ...makeSettings(), sourceTechnique: "" }));
+    assert.throws(() => list.changeSettings("1", { ...makeSettings(), sourceMode: "" }));
     assert.throws(() => list.remove("9"));
     assert.deepEqual(list.listStages(), [{ id: "1", name: "Seeding", settings: makeSettings() }]);
   });

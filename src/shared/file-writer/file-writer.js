@@ -9,7 +9,7 @@
 // link to the Biomek later. It never reads the clock (the caller gives the timestamp), saves
 // nothing and changes nothing it's given, so the same inputs always give the same files and tests
 // can check them exactly. It decides nothing about the plan: stages, settings, mixes and tip changes
-// are the plan's. Substages come from the substages shared module and each row's mix volumes from
+// are the plan's, and each stage's techniques, liquid types and speeds come from biomek-settings. Substages come from the substages shared module and each row's mix volumes from
 // the mix-volumes shared module, which the transfer designer uses too, so the tool and the files
 // always agree. It can refuse a plan (section 5 of its specification); a refused plan gets no files.
 // Specification: file-writer.md.
@@ -22,6 +22,7 @@ import { labwareNames, gridOf } from "../deck/deck.js";
 import { tipGroups } from "../tip-groups/tip-groups.js";
 import { mixVolumes } from "../mix-volumes/mix-volumes.js";
 import { MIN_MIX_VOLUME } from "../../../config/mixing.js";
+import { biomekSettings } from "../biomek-settings/biomek-settings.js";
 
 // The two files every run has; the Transfer From File files are named after their stages.
 const SETUP_FILE_NAME = "Setup.csv";
@@ -444,26 +445,29 @@ function tipChangeRow(group) {
 // A transfer row for `substage` of `stage`, which runs in tip group `group`, as an object of the
 // columns it fills: NewTip 0, the group's tip type, the file's absolute path, the group's probes
 // (the same as its tip-change row's LoadProbes, since every stage uses all the probes its tips are
-// on), the stage's technique and liquid type at each end, the substage's labware types, the
-// mix columns of each end that mixes (mixColumns), and the stage's aspirate and dispense speeds
-// (speedColumn; empty for a null speed, such as a mix step's). LoadProbes stays empty.
+// on), the stage's technique and liquid type at each end and its aspirate and dispense speeds (from
+// biomekSettings, which works them out from the stage's modes or type of mix and config/, the
+// pairing included; speedColumn leaves a null speed empty, such as a mix step's), the substage's
+// labware types, and the mix columns of each end that mixes (mixColumns; a T type mix step has no
+// mixes, so its are empty). LoadProbes stays empty.
 function transferRow(stage, substage, group, folderPath) {
   const { settings } = stage;
+  const values = biomekSettings(settings);
   return {
     NewTip: 0,
     TipType: group.tipType,
     TransferFile: `${folderPath}${substage.fileName}`,
     Probes: probesText(group.probes),
-    SrcTechnique: settings.sourceTechnique,
-    SrcLiquidType: settings.sourceLiquidType,
-    DestTechnique: settings.destinationTechnique,
-    DestLiquidType: settings.destinationLiquidType,
+    SrcTechnique: values.sourceTechnique,
+    SrcLiquidType: values.sourceLiquidType,
+    DestTechnique: values.destinationTechnique,
+    DestLiquidType: values.destinationLiquidType,
     SrcLabwareType: substage.sourceLabwareType,
     DestLabwareType: substage.destinationLabwareType,
     ...mixColumns("Src", settings.sourceMix, substage.sourceMixVolume),
     ...mixColumns("Dest", settings.destinationMix, substage.destinationMixVolume),
-    ...speedColumn("SrcAspSpeed", settings.sourceAspirateSpeed),
-    ...speedColumn("DestDispSpeed", settings.destinationDispenseSpeed),
+    ...speedColumn("SrcAspSpeed", values.sourceAspirateSpeed),
+    ...speedColumn("DestDispSpeed", values.destinationDispenseSpeed),
   };
 }
 

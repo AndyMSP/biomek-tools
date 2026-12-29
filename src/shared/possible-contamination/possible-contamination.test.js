@@ -10,6 +10,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { DECK } from "../../../config/deck.js";
 import { PIPETTING_MODES } from "../../../config/pipetting-modes.js";
+import { MIX_STEP_TYPES } from "../../../config/mixing.js";
 import { gridOf, capacityOf } from "../deck/deck.js";
 import { GRID_96, GRID_1X12_NUMBERED } from "../well-grid/well-grid.js";
 import {
@@ -22,6 +23,7 @@ import {
   addStageWithNewTips,
   addMixStep,
   mixWells,
+  setMixStepType,
   renameStage,
   changeStageSettings,
   setStageMix,
@@ -267,67 +269,31 @@ describe("possible-contamination", () => {
     );
   });
 
-  test("a technique and liquid type that aren't any mode's count as touching", () => {
-    const known = new Set(PIPETTING_MODES.flatMap((mode) => [mode.technique, mode.mixingTechnique]));
-    const technique = ["Custom_Technique", "Custom_Technique_2"].find((name) => !known.has(name));
-    const { plan, stageId } = oneStagePlan((settings) => ({
-      ...settings,
-      destinationTechnique: technique,
-      destinationLiquidType: "Custom_Liquid",
-      destinationMix: null,
-    }));
-    const traces = possibleTraces(plan, countAtEnd(plan, stageId));
-    assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
-    assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);
-  });
-
-  test("matching a mode that doesn't touch needs both its technique and its liquid type", () => {
-    // Since 2026-12-15 every mode's liquid type may be the same (GP_v2's Fluids), so the other liquid
-    // type is one no mode has.
-    const known = new Set(PIPETTING_MODES.map((mode) => mode.liquidType));
-    const otherLiquidType = ["Custom_Liquid", "Custom_Liquid_2"].find((name) => !known.has(name));
-    assert.notEqual(otherLiquidType, undefined, "config/ already uses both stand-in liquid type names");
-    const { plan, stageId } = oneStagePlan((settings) => ({
-      ...settings,
-      destinationTechnique: NON_TOUCHING.technique,
-      destinationLiquidType: otherLiquidType,
-      destinationMix: null,
-    }));
-    const traces = possibleTraces(plan, countAtEnd(plan, stageId));
-    assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
-  });
-
-  test("a touching mode sharing a non-touching mode's liquid type counts as touching", () => {
-    const sameLiquidType = PIPETTING_MODES.find(
-      (mode) =>
-        mode.touchesLiquid &&
-        mode.ends.includes("destination") &&
-        mode.liquidType === NON_TOUCHING.liquidType,
-    );
-    const { plan, stageId } = oneStagePlan(atDestination(sameLiquidType));
-    const traces = possibleTraces(plan, countAtEnd(plan, stageId));
-    assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
-    assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);
-  });
-
-  test("the speed doesn't matter: a non-touching mode at another speed, or none, doesn't pass on", () => {
-    const largestSpeed = Math.max(...PIPETTING_MODES.map((mode) => mode.speed));
-    for (const speed of [NON_TOUCHING.speed + 1, largestSpeed + 1, null]) {
+  test("reading the mode by name: the non-touching mode at the destination doesn't pass on, whatever the source's mode", () => {
+    for (const source of PIPETTING_MODES.filter((mode) => mode.ends.includes("source"))) {
       const { plan, stageId } = oneStagePlan((settings) => ({
         ...atDestination(NON_TOUCHING)(settings),
-        destinationDispenseSpeed: speed,
+        ...modeSettings("source", source.name),
       }));
       const traces = possibleTraces(plan, countAtEnd(plan, stageId));
-      assert.deepEqual(tracesAt(traces, deep("A1")), [], `speed ${speed}`);
-      assert.deepEqual(tracesAt(traces, deep("A2")), [], `speed ${speed}`);
+      assert.deepEqual(tracesAt(traces, deep("A1")), [], source.name);
+      assert.deepEqual(tracesAt(traces, deep("A2")), [], source.name);
     }
   });
 
-  test("the speed doesn't matter: a touching mode at the non-touching mode's speed passes on", () => {
-    const { plan, stageId } = oneStagePlan((settings) => ({
-      ...atDestination(TOUCHING)(settings),
-      destinationDispenseSpeed: NON_TOUCHING.speed,
-    }));
+  test("reading the mode by name: a touching mode sharing the non-touching mode's liquid type and speed passes on", (context) => {
+    const twin = PIPETTING_MODES.find(
+      (mode) =>
+        mode.touchesLiquid &&
+        mode.ends.includes("destination") &&
+        mode.liquidType === NON_TOUCHING.liquidType &&
+        mode.speed === NON_TOUCHING.speed,
+    );
+    if (twin === undefined) {
+      context.skip("config/ has no touching mode sharing the non-touching mode's liquid type and speed");
+      return;
+    }
+    const { plan, stageId } = oneStagePlan(atDestination(twin));
     const traces = possibleTraces(plan, countAtEnd(plan, stageId));
     assert.deepEqual(tracesAt(traces, deep("A1")), [HY_SOY]);
     assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);
@@ -362,9 +328,12 @@ describe("possible-contamination", () => {
     const mixStep = addMixStep(plan, null);
     plan = removeStage(mixStep.plan, stageId);
     plan = mixWells(plan, mixStep.id, [deep("A1"), deep("A2")]);
-    const traces = possibleTraces(plan, countAtEnd(plan, mixStep.id));
-    assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST]);
-    assert.deepEqual(tracesAt(traces, deep("A1")), [WATER]);
+    for (const type of MIX_STEP_TYPES) {
+      const typed = setMixStepType(plan, mixStep.id, type.name);
+      const traces = possibleTraces(typed, countAtEnd(typed, mixStep.id));
+      assert.deepEqual(tracesAt(traces, deep("A2")), [YEAST], type.name);
+      assert.deepEqual(tracesAt(traces, deep("A1")), [WATER], type.name);
+    }
   });
 
   test("an operation count that isn't a whole number is refused, including one left out", () => {
