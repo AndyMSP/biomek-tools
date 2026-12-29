@@ -411,6 +411,27 @@ project's export after the changes.)*
 liquid type, and is on every well in Instrument Setup. Water (Beckman's) remains, unused. ("Default"
 isn't allowed as a liquid type name, so Fluids keeps its name.)
 
+**Transfer_Above_v2** *(Andy, 2026-12-16)*: replaces `Transfer_Above_v1`, which will be deleted. It
+removes the pause between dispense and blowout. It **must be used at both ends of a row**, aspirate
+and dispense: a Non-Contact row says `Transfer_Above_v2` as both `SrcTechnique` and `DestTechnique`.
+Its aspirate is a little different from `Transfer_Submerged_v1`'s (details not yet recorded), and
+reads its speed from `=SrcAspSpeed`, so Slow, Medium and Fast still apply at the source. **It can't
+mix** at either end.
+
+**Temp_Transfer_Above_Mix_v2** *(Andy, 2026-12-17)*: the mixing partner of `Transfer_Above_v2`.
+When a Non-Contact stage mixes at its source, the row's `SrcTechnique` is
+`Temp_Transfer_Above_Mix_v2` and its `DestTechnique` stays `Transfer_Above_v2`. It reads the source
+mix from the worklist (`=SrcMixVolume`, `=SrcMixTimes`, `=SrcMixSpeed`). "Temp" because it may be
+renamed once settled.
+
+**T1 to T5** *(Andy, 2026-12-17)*: techniques named exactly `T1` … `T5`, each used at both ends of a
+mix step's row in place of `Mix_Only_v1`. They aspirate and dispense with values fixed in the
+technique and read **no worklist variables**. What each does isn't recorded here yet.
+
+*(The three paragraphs above were recorded on branch `transfer-above-v2`, PR #161, closed unmerged
+on 2026-12-28; copied here with their dates. The transfer designer's use of them: roadmap, item 36,
+decisions 5, 7a, 7b and 7d.)*
+
 **Renaming a template in place breaks its techniques' link to it:** a technique stores its template
 by name, and after the rename Operation showed the first template in the list instead. Every
 technique was repointed by hand and checked in the export.
@@ -523,6 +544,11 @@ Questions to answer before relying on the answer:
 - The largest speed accepted in `SrcAspSpeed` or `DestDispSpeed`, and what happens above it. The
   1 mL syringe's maximum is 966.67 µL/s (the 2026-12-15 test, "Techniques and liquid types in
   GP_v2"); the tools don't limit speeds (`stage-list.md`).
+- **What T1 to T5 do, and how much each aspirates** (roadmap, item 36, "To check at the Biomek"):
+  until then the transfer designer checks no volume for a T type mix step beyond the overdraw of
+  its 1 µL placeholder transfer (roadmap, "Technical debt"). Also whether that placeholder transfer
+  matters to a T type, and how `Transfer_Above_v2`'s aspirate differs from
+  `Transfer_Submerged_v1`'s.
 - Whether GP_v2 runs the transfer designer's files as GP_v1 did: a simulation run with
   designer-written files, then a real run with liquid, before relying on it (roadmap, item 36).
 - Whether a real run behaves like simulation for everything in "Worklist-driven steps" and
