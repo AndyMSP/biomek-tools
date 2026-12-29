@@ -21,6 +21,27 @@
 > check is one exported function, `checkNameRule`, given what's named and an example;
 > `checkExperimentName` is it with the experiment name's words, unchanged (sections 4 to 6). Written
 > in the hands-off workflow; it becomes Final once built and tested by Andy.
+>
+> **Draft change (2026-12-15, GP_v2 speeds, roadmap item 36; ADR 0026):** `Stages.csv` has **19
+> columns**: two added at the end, `SrcAspSpeed` and `DestDispSpeed`, from each stage's
+> `sourceAspirateSpeed` and `destinationDispenseSpeed` (`stage-list.md`), empty when `null` (a mix
+> step's, Andy, 2026-12-15) and on tip-change rows. GP_v2's techniques read them as `=SrcAspSpeed`
+> and `=DestDispSpeed` (`biomek.md`). Sections 3 and 6. Nothing else in the files changes; the names
+> written are whatever the stages hold, as before. Written in the hands-off workflow; it becomes
+> Final once built, tested by Andy and run in simulation on GP_v2.
+>
+> **Draft (2026-12-28, option C, roadmap item 36):** a stage now stores its choices (each end's
+> pipetting mode by name, or a mix step's type of mix; `stage-list.md`), so the **six technique,
+> liquid type and speed columns come from `biomekSettings`** (`biomek-settings.md`), the one function
+> that works them out from `config/`, the pairing included (a Non-Contact row says
+> `Transfer_Above_v2` at both ends, or `Temp_Transfer_Above_Mix_v2` at a mixing source). **A T type
+> mix step's row leaves its mix columns empty** (Andy, decision 7d: it reads no variables, and an
+> empty cell means "not used"), as it has no mixes. Nothing else in the files changes: the columns,
+> their order and every other value are as on 2026-12-15, and a plan whose modes give the same
+> Biomek values writes the same files (the regression fixture shows it, `transfer-designer.md`,
+> section 6). Sections 3 and 6. Written in the hands-off workflow; still to review: T types' aspirate
+> volumes not yet known (roadmap, "Technical debt"); a simulation run on GP_v2 with a Non-Contact
+> stage mixing at its source and a T type mix step, before any real run.
 
 ## 1. Purpose
 `file-writer.js` turns a **plan** (`docs/glossary.md`) into the files the general-purpose method
@@ -65,7 +86,9 @@ Not in version 1:
   uses:
   - its starting contents, for each well's starting volume: the sum of the well's components;
   - its operation list, for the transfers;
-  - its stage list, for each stage's settings, mixes included;
+  - its stage list, for each stage's settings, mixes included, and, through `biomekSettings`
+    (`biomek-settings.md`; 2026-12-28), each stage's technique, liquid type and speed at each end,
+    worked out from `config/`;
   - its stage order;
   - its tip changes;
   - its **experiment name** (`docs/glossary.md`; `transfer-designer.md`), for the folder's name. A
@@ -122,7 +145,13 @@ A header row and one data row.
   value.
 
 #### `Stages.csv`, the stage worklist
-A header row with the 17 columns of ADR 0007, then one row per tip change or substage, in run order.
+A header row with the 19 columns of ADR 0007 (17 until 2026-12-15; `SrcAspSpeed` and
+`DestDispSpeed` added last, ADR 0026), then one row per tip change or substage, in run order:
+
+`NewTip,TipType,LoadProbes,TransferFile,Probes,SrcTechnique,SrcLiquidType,DestTechnique,DestLiquidType,SrcLabwareType,DestLabwareType,SrcMixVolume,SrcMixTimes,SrcMixSpeed,DestMixVolume,DestMixTimes,DestMixSpeed,SrcAspSpeed,DestDispSpeed`
+
+(Biomek finds a column by its name, so the order matters only to people reading the file; the two
+new columns go last so every earlier column keeps its place, 2026-12-15.)
 - **A tip-change row** (`NewTip` 1) comes before each tip group (`docs/glossary.md`) that has stages
   with transfers. It gives `TipType`, the tip change's tip type, and `LoadProbes`, the tip change's
   probes, in ascending order, e.g. `1,2,3,4` (ADR 0007, "Tip changes"). Tip groups and their tip
@@ -136,16 +165,26 @@ A header row with the 17 columns of ADR 0007, then one row per tip change or sub
   - `TransferFile`: the absolute path of its Transfer From File file;
   - `Probes`: its tip group's probes, in ascending order: the same as the tip-change row's
     `LoadProbes`, since every stage uses all the probes its tips are on;
-  - `SrcTechnique`, `SrcLiquidType`, `DestTechnique` and `DestLiquidType`: the stage's settings;
+  - `SrcTechnique`, `SrcLiquidType`, `DestTechnique` and `DestLiquidType`: the stage's
+    `biomekSettings` (`sourceTechnique`, `sourceLiquidType`, `destinationTechnique`,
+    `destinationLiquidType`; 2026-12-28: until then the stage's own four settings). So a mixing end
+    writes its mode's mixing technique, and a source before a paired destination (Non-Contact) the
+    pair's technique (`biomek-settings.md`);
   - `SrcLabwareType` and `DestLabwareType`: the substage's labware types, from the deck description;
   - the six mix columns, `SrcMixVolume`, `SrcMixTimes`, `SrcMixSpeed`, `DestMixVolume`,
     `DestMixTimes` and `DestMixSpeed`. At an end whose mix isn't `null`: the row's mix volume at
     that end (`mix-volumes`), and the mix's `times` and `speed`. At an end that doesn't mix, its
-    three columns are empty. Where the end's technique is one of the pipetting modes', it's already
-    the mixing one when the end mixes, since the transfer designer keeps them matched
-    (`transfer-designer.md`, "Mixing"), so Biomek uses the columns (`biomek.md`, "Mixing"). Where
-    it isn't one of the modes, the columns follow the stage's mix just the same: whether that
-    technique mixes is up to whoever chose it, since the tool can't know.
+    three columns are empty. An end that mixes always has a mixing technique (`biomekSettings`
+    picks it from the mix, and the transfer designer refuses an end that mixes and can't), so
+    Biomek uses the columns (`biomek.md`, "Mixing"). **A mix step** writes its destination mix as
+    any stage does: a Standard mix step's `DestMix…` columns hold its mix; **a T type's mix columns
+    are all empty** (2026-12-28, Andy, decision 7d), since it has no mixes (`transfer-designer.md`,
+    "Mix steps") and its technique reads no worklist variables; an empty cell means "not used".
+  - `SrcAspSpeed` and `DestDispSpeed` (2026-12-15): the stage's `biomekSettings`
+    `sourceAspirateSpeed` and `destinationDispenseSpeed` (its modes' speeds), in µL/s, or empty for
+    `null`. A mix step's are `null` (every type's technique has fixed speeds), so its rows leave
+    both empty, as any column a row doesn't use is left empty (`biomek.md`, "Worklist-driven
+    steps"; Andy, 2026-12-15).
 
   `LoadProbes` is empty.
 
@@ -169,8 +208,9 @@ The files are **CSV** (comma-separated values): each row is one line, and each v
   such as `Stages.csv` on its own, would be read relative to some other folder; the manual always
   asks for full paths, B56358AF 22-9 and chapter 27.)
 - **Volumes** are rounded to 3 decimal places (ADR 0007) and written without trailing zeros: `10`,
-  `10.5`, `0.125`. Mix volumes and mix speeds are written the same way (a mix volume is already a
-  whole number of tenths: `108`, `89.9`); mix times are whole numbers: `3`.
+  `10.5`, `0.125`. Mix volumes, mix speeds and the two speeds (`SrcAspSpeed`, `DestDispSpeed`;
+  2026-12-15) are written the same way (a mix volume is already a whole number of tenths: `108`,
+  `89.9`); mix times are whole numbers: `3`.
 - **Quoting:** a field that contains a comma is put in double quotes, e.g. `"1,2"`, as **RFC 4180**
   (the standard that defines the CSV format) describes. No other field is quoted.
 - **Line endings:** every line ends with **CRLF**, the two characters Windows ends a line with
@@ -289,28 +329,54 @@ still pass when the deck changes (as `deck.test.js` does).
   `0`; a reservoir well's column is named with its number, e.g. `Vol_<reservoir>_5`.
 
 **`Stages.csv`**
-- The header is ADR 0007's 17 columns, in order.
+- The header is ADR 0007's 19 columns, in order, exactly the line in section 3.
 - A plan with one stage, one substage and the start tip change gives two rows: a tip-change row
-  (`1`, the tip type, the tip change's probes, then 14 empty fields) and a transfer row (`0`, the
+  (`1`, the tip type, the tip change's probes, then 16 empty fields) and a transfer row (`0`, the
   tip type, an empty `LoadProbes`, the file's absolute path, the same probes, the stage's four
-  technique and liquid-type settings, the two labware types from `DECK`, then 6 empty mix fields).
+  technique and liquid-type values from `biomekSettings`, the two labware types from `DECK`, 6 empty
+  mix fields, then its `biomekSettings` speeds).
+- **Techniques, liquid types and speeds from `biomekSettings`** (2026-12-28): for every source mode
+  and destination mode (from `config/`), with and without each end's mix where that end can mix, a
+  stage's row holds exactly what `biomekSettings` gives for its settings in the four technique and
+  liquid-type columns and the two speed columns (the expected values computed with
+  `biomekSettings` in the test, which `biomek-settings.test.js` checks against `config/`). In
+  particular a stage with a paired destination mode (found by `pairedSource`) writes the pair's
+  technique as `SrcTechnique`, its `pairedMixingSource` when the source mixes, and the destination
+  mode's own technique as `DestTechnique`, each end keeping its own mode's speed. (Replaces the
+  speed tests of 2026-12-15 that gave a stage speeds of its own, `150.5`, `0.125` or `null`: a stage
+  no longer holds speeds.)
 - Probes `[1, 2]` are written `"1,2"` (quoted); probes `[1]` are written `1` (not quoted).
 - **Mixing:** a stage mixing at the source `{ share: 90, times: 3, speed: 400 }` and not at the
   destination writes its row's source mix volume (as `mix-volumes` gives it), `3` and `400` in the
   `SrcMix…` columns, and leaves the `DestMix…` columns empty; the reverse for a stage mixing only at
   the destination; a stage mixing at both ends fills all six. Its row's `SrcTechnique` (or
-  `DestTechnique`) is the mixing technique stored in the stage.
+  `DestTechnique`) is the end's mode's mixing technique (`biomekSettings`; until 2026-12-28 the
+  technique stored in the stage).
 - **One mix volume per row:** a mixing stage that splits into two substages writes each row's own
   mix volume.
-- **A mix step** (`transfer-designer.md`, "Mix steps") is written like any stage: its row has
-  `MIX_STEP_MODE`'s technique and liquid type at both ends, empty `SrcMix…` columns, and the row's
-  destination mix volume with `DEFAULT_MIX`'s times and speed in the `DestMix…` columns; its
-  Transfer From File file lists each mixed well from itself into itself, with `MIX_STEP_VOLUME` as
-  its volume. (Nothing in this module changes for mix steps; the test shows they come out right.)
+- **A mix step** (`transfer-designer.md`, "Mix steps") is written like any stage: a Standard mix
+  step's row (`DEFAULT_MIX_STEP_TYPE`) has its type's technique and `MIX_STEP_LIQUID_TYPE` at both
+  ends (from `config/mixing.js`), empty `SrcMix…` columns, the row's destination mix volume with
+  `DEFAULT_MIX`'s times and speed in the `DestMix…` columns, and empty `SrcAspSpeed` and
+  `DestDispSpeed`; its Transfer From File file lists each mixed well from itself into itself, with
+  `MIX_STEP_VOLUME` as its volume.
+- **A T type mix step** (2026-12-28, decision 7d; a type found by `usesMix` `false`): its row has its
+  type's technique at both ends, `MIX_STEP_LIQUID_TYPE` at both, **all six mix columns empty** and
+  both speed columns empty; its Transfer From File file is as a Standard mix step's. A plan with a
+  T step mixing a well that holds less than the smallest mix a Standard step allows writes its
+  files (no mix problem: the T step has no mix).
 - A mix speed of `150.5` is written `150.5`; a mix volume of `89.9` is written `89.9`.
 - The test written before mixing layer (b), that a stage's mixes are ignored and the mix columns
   written empty, is replaced by these tests: the behavior it checked has changed. Its plan gave a
   mix with `"Operation"`, which the transfer designer now refuses.
+- **Existing tests** (2026-12-28) build stages with the five settings (`defaultSettings`,
+  `modeSettings`, `DEFAULT_MIX_STEP_TYPE`) instead of the eight of 2026-12-15, and expect each row's
+  technique, liquid-type and speed columns as `biomekSettings` gives them; the header is still 19
+  columns. What each checks doesn't change.
+- **Rounding:** a speed is written as numbers are (`How values are written`), rounded to 3 decimal
+  places like a mix speed. The modes' speeds are whole numbers, and a stage can no longer be given
+  another (2026-12-28), so this is checked through the shared number-writing function's own tests
+  (a mix speed of `0.0004` written `0`, `0.125` written `0.125`), which the speed columns use.
 - **Probes from the tip change:** a tip change on `[1, 2, 3, 4]` gives `LoadProbes` `"1,2,3,4"`,
   and every transfer row in its group `Probes` `"1,2,3,4"`; a second tip change on `[1, 3, 5]`
   gives `"1,3,5"` in its rows.

@@ -34,6 +34,7 @@ import {
   tipGroups,
   stagesWithContentsProblem,
   stagesWithMixProblem,
+  COPIED_ITEMS_VERSION,
 } from "./transfer-designer.js";
 import { planToText, planFromText } from "./plan-file.js";
 import {
@@ -417,13 +418,13 @@ describe("trash", () => {
     assert.deepEqual([table.kind, table.name, table.stageCount, table.transferCount], ["transferTable", null, 2, 6]);
   });
 
-  test("addDeleted of a mixing box: no name, its five mix steps, their mixed wells as transfers, and its copied items, of version 6", () => {
+  test("addDeleted of a mixing box: no name, its five mix steps, their mixed wells as transfers, and its copied items, of the version copyOf writes (8)", () => {
     const plan = mixingBoxTestPlan();
     const item = mb(plan);
     const [entry] = addDeleted(emptyTrash(), plan, [item], NOW).trash.entries;
     assert.deepEqual([entry.kind, entry.name, entry.stageCount, entry.transferCount], ["mixingBox", null, 5, 5]);
     assert.deepEqual(entry.copied, copyOf(plan, [item]));
-    assert.equal(entry.copied.version, 6);
+    assert.equal(entry.copied.version, COPIED_ITEMS_VERSION);
   });
 
   test("addDeleted refuses a mixing box's mix step alone with deleteItems' mixing box message, the trash unchanged", () => {

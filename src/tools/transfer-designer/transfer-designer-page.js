@@ -60,6 +60,12 @@ import {
   setExperimentName,
   probesFor,
   modesFor,
+  canMix,
+  mixStepTypes,
+  mixStepType,
+  setMixStepType,
+  mixStepTypeUsesMix,
+  DEFAULT_MIX_STEP_TYPE,
   modeSettings,
   modeOf,
   stageOrder,
@@ -2818,7 +2824,7 @@ function createSettingsLine(plan, id) {
     { arrow: "↑", word: "aspirate", end: "source" },
     { arrow: "↓", word: "dispense", end: "destination" },
   ].map(({ arrow, word, end }) => {
-    const mode = modeOf(end, settings) ?? "custom";
+    const mode = modeOf(end, settings);
     const mixes = settings[`${end}Mix`] !== null;
     return {
       text: `${arrow} ${mode}${mixes ? " ⟳" : ""}`,
@@ -2892,15 +2898,17 @@ function createMixedWellSection(plan, id) {
 
 // One mixed well's row (section 7), e.g. "⟳ Plate1 A2", then how much of the well is mixed,
 // "33% of well" ("too little" in red for the well causing a mix problem, "–" for the other wells of
-// that row), and × at the right, which stops mixing it (none for a mixing box's mix step). Pointing at the row singles its well out on
+// that row; "as set in Biomek", gray, for a T type), and × at the right, which stops mixing it (none for a mixing box's mix step). Pointing at the row singles its well out on
 // the deck, as for a transfer. `howMixed` is the mix step's wells from mixedWellsOf.
 function createMixedWellRow(plan, id, transfer, howMixed) {
   const row = createElement("li", "", "transfer-row mixed-well-row");
   row.dataset.position = String(transfer.position);
   const name = wellName(plan, transfer.source);
   const mixed = howMixed.get(wellKey(transfer.source));
-  const share = createElement("span", mixedShareText(mixed), "mixed-share");
-  share.classList.toggle("problem", mixed !== undefined && mixed.problemVolume !== null);
+  // A T type mix step has no mix to work a share out from (section 7): its share says so, in gray.
+  const asSetInBiomek = !mixStepTypeUsesMix(mixStepType(plan, id));
+  const share = createElement("span", asSetInBiomek ? "as set in Biomek" : mixedShareText(mixed), "mixed-share");
+  share.classList.toggle("problem", !asSetInBiomek && mixed !== undefined && mixed.problemVolume !== null);
   row.append(createElement("span", `⟳ ${name}`, "transfer-text"), share);
   // A mixing box's mix step has no × (section 7, "The mixing box"): its wells change in the box.
   if (mixingBoxOf(plan, id) === null) {
@@ -4111,7 +4119,7 @@ function createRandomizationCard(plan, randomization) {
       redraw: redrawCard,
       mixTooltip: (boxEnd) =>
         mixTooltipText(boxEnd, randomization.settings?.[`${boxEnd.end}Mix`] ?? null, ""),
-      mixed: hasRun ? { mixBlockedReason: (boxEnd) => mixUnderMixedBlocked(plan, randomization, boxEnd.end) } : null,
+      mixed: hasRun ? { mixBlockedReason: (boxEnd) => mixUnderMixedBlocked(plan, randomization, boxEnd.end, card.draft) } : null,
     }),
     createCardTipsField(hasRun),
     createCardTipsNote(hasRun),
@@ -4570,18 +4578,22 @@ function createCardTipsNote(hasRun) {
 }
 
 // Why the Mix checkbox of `end` can't be used while the card's mode there shows Mixed (section 7),
-// or null if every stage of the run randomization can mix there: the first stage, in stage order,
-// whose mode there can't mix or isn't one of the modes, e.g. 'Stage 5, “A1”, uses Non-Contact,
-// which can't mix: choose a mode, or change that stage first.'
-function mixUnderMixedBlocked(plan, randomization, end) {
-  for (const { stage } of randomization.stages) {
-    const mode = modeOf(end, plan.stageList.get(stage).settings);
-    const named = stageNamed(plan, stage);
-    if (mode === null) {
-      return `${named}, doesn't use one of the modes: choose a mode, or change that stage first.`;
-    }
-    if (!canMix(end, mode)) {
-      return `${named}, uses ${mode}, which can't mix: choose a mode, or change that stage first.`;
+// or null if every stage of the run randomization can mix there with the modes it would have (the
+// card's `draft` mode at each end where one is chosen, else the stage's own; canMix, since the
+// source's answer depends on the destination's mode): the first stage, in stage order, that can't,
+// e.g. 'Stage 5, “A1”, uses Non-Contact, which can't mix: choose a mode, or change that stage first.'
+function mixUnderMixedBlocked(plan, randomization, end, draft) {
+  const inOrder = stageOrder(plan).filter((id) => randomization.stages.some((owned) => owned.stage === id));
+  for (const stage of inOrder) {
+    const own = plan.stageList.get(stage).settings;
+    const modes = {
+      sourceMode: draft.aspirate ?? own.sourceMode,
+      destinationMode: draft.dispense ?? own.destinationMode,
+      mixType: null,
+    };
+    if (!canMix(modes, end)) {
+      const mode = modes[`${end}Mode`];
+      return `${stageNamed(plan, stage)}, uses ${mode}, which can't mix: choose a mode, or change that stage first.`;
     }
   }
   return null;
@@ -6087,10 +6099,10 @@ function createReviewRow(plan, entry, index) {
   return row;
 }
 
-// One end's mode as Review shows it: its name (modeOf), "(other)" if it isn't one of the modes,
-// with " ⟳" after it if the end mixes, e.g. "Slow ⟳".
+// One end's mode as Review shows it: its name (modeOf), with " ⟳" after it if the end mixes, e.g.
+// "Slow ⟳".
 function reviewModeText(settings, end) {
-  const mode = modeOf(end, settings) ?? "(other)";
+  const mode = modeOf(end, settings);
   return settings[`${end}Mix`] !== null ? `${mode} ⟳` : mode;
 }
 
@@ -6267,7 +6279,7 @@ function openNewMixingWizard(beforeId, toPlace, seamIndex) {
     beforeId,
     toPlace,
     seamIndex,
-    draft: { way: MIXING_WAYS[0], wells: [], tipType: tips.tipType, probes: [...tips.probes] },
+    draft: { way: MIXING_WAYS[0], wells: [], tipType: tips.tipType, probes: [...tips.probes], type: DEFAULT_MIX_STEP_TYPE },
   });
 }
 
@@ -6437,6 +6449,7 @@ function createMixingWizard(plan) {
     createWellsToMixSection(plan),
     createHowToMixSection(),
     createTipsSection(),
+    createTypeOfMixSection(),
     createMakesSection(plan, groups),
   );
   panel.append(header, body, createMixingWizardFooter(plan));
@@ -6529,6 +6542,23 @@ function createTipsSection() {
   const line = createElement("div", "", "mixing-wizard-line");
   line.append(tipType, createElement("span", "on", "mixing-wizard-on"), probes);
   return createWizardSection("3 · Tips", line);
+}
+
+// 4 · Type of mix (section 7): a menu of the types (mixStepTypes), accessible name "Type of mix",
+// then a note: "Each well: 90% of the well, 3 times, at 400 µL/s." (from DEFAULT_MIX) for a type
+// that takes a mix, or "Runs T3 in each well, as set in Biomek." for one that doesn't. It doesn't
+// change the groups, so Makes doesn't change with it.
+function createTypeOfMixSection() {
+  const { draft } = mixingWizard;
+  const menu = withFocusKey(
+    createTypeOfMixMenu(draft.type, (type) => {
+      draft.type = type;
+      mixingDraftChanged();
+    }),
+    "mixing-type",
+  );
+  const note = createElement("p", mixStepTypeNote(draft.type, DEFAULT_MIX, "", "Each well"), "note mixing-type-note");
+  return createWizardSection("4 · Type of mix", menu, note);
 }
 
 // The probes named as the wizard names them (section 7, "3 · Tips"): "3 probes" for the first 3,
@@ -10620,8 +10650,8 @@ function originalFor(plan, kind, key) {
     };
   }
   if (kind === "stage" && isMixStep(plan, key)) {
-    // A mix step's box edits only its name (section 10).
-    return { name: plan.stageList.get(key).name, mixStep: true };
+    // A mix step's box edits its name and its type of mix (section 10).
+    return { name: plan.stageList.get(key).name, mixStep: true, type: mixStepType(plan, key) };
   }
   if (kind === "stage") {
     const { name, settings } = plan.stageList.get(key);
@@ -10662,6 +10692,7 @@ function isBoxDirty() {
   if (kind === "stage") {
     return (
       draft.name !== original.name ||
+      draft.type !== original.type ||
       draft.aspirate !== original.aspirate ||
       draft.dispense !== original.dispense ||
       draft.aspirateMix !== original.aspirateMix ||
@@ -10967,20 +10998,77 @@ function stageBoxFields(plan) {
   return [nameField, grid];
 }
 
-// A mix step's box (section 10): Name, then a note saying how it mixes, from its destinationMix,
-// e.g. "Mixes each well: 90% of the well (≈ 108 µL), 3 times, at 400 µL/s.", or "(no wells yet)"
-// in place of the volume while it mixes none. No modes: a mix step's settings are its own.
+// A mix step's box (section 10): Name; Type of mix, a menu of the types (mixStepTypes), disabled
+// for a mixing box's mix step ("Set in the mixing box."); then a note saying how it mixes, chosen by
+// whether the draft's type takes a mix (mixStepTypeUsesMix): for one that does, from its
+// destinationMix, e.g. "Mixes each well: 90% of the well (≈ 108 µL), 3 times, at 400 µL/s.", or
+// "(no wells yet)" in place of the volume while it mixes none; DEFAULT_MIX without a volume when the
+// draft's type takes a mix and the stored one doesn't (Save gives it DEFAULT_MIX); for a T type,
+// "Runs T3 in each well, as set in Biomek.". No modes: a mix step's ends have none.
 function mixStepBoxFields(plan) {
   const id = editingBox.key;
-  const nameField = createNameField(editingBox.draft.name, "Name");
+  const { draft, original } = editingBox;
+  const nameField = createNameField(draft.name, "Name");
+  return [nameField, createMixTypeField(plan, id, draft), createElement("p", mixStepNote(plan, id, draft.type, original.type), "note mix-step-note")];
+}
+
+// A mix step's Type of mix field: a menu of mixStepTypes(), showing the draft's type, accessible
+// name "Type of mix"; choosing one changes the draft and redraws the box. Disabled, with the
+// tooltip "Set in the mixing box.", for a mixing box's mix step.
+function createMixTypeField(plan, id, draft) {
+  const field = createElement("div");
+  const menu = createTypeOfMixMenu(draft.type, (type) => {
+    draft.type = type;
+    redrawEditingBox();
+  });
+  menu.id = "editing-box-type";
+  if (mixingBoxOf(plan, id) !== null) {
+    menu.disabled = true;
+    menu.title = "Set in the mixing box.";
+  }
+  const label = createElement("label", "Type of mix");
+  label.htmlFor = menu.id;
+  field.append(label, menu);
+  return field;
+}
+
+// A menu of the types of mix (mixStepTypes(), in config/ order) showing `chosen`, accessible name
+// "Type of mix"; `onChoose` gets the type's name. Used by a mix step's box and the mixing wizard.
+function createTypeOfMixMenu(chosen, onChoose) {
+  const menu = document.createElement("select");
+  menu.setAttribute("aria-label", "Type of mix");
+  for (const type of mixStepTypes()) {
+    menu.append(new Option(type, type));
+  }
+  menu.value = chosen;
+  menu.addEventListener("change", () => onChoose(menu.value));
+  return menu;
+}
+
+// What a mix step of type `type` does, as a note, e.g. "Runs T3 in each well, as set in Biomek." for
+// a type that takes no mix, or "Each well: 90% of the well, 3 times, at 400 µL/s." style text from a
+// mix for one that does. `mix` is the mix shown and `volumeText` the volume after "of the well".
+function mixStepTypeNote(type, mix, volumeText, start = "Mixes each well") {
+  if (!mixStepTypeUsesMix(type)) {
+    return `Runs ${type} in each well, as set in Biomek.`;
+  }
+  return `${start}: ${mix.share}% of the well${volumeText}, ${countOf(mix.times, "time")}, at ${mix.speed} µL/s.`;
+}
+
+// A mix step's box's note for draft type `type` (its stored type `storedType`): for a type that
+// takes a mix, the stored destination mix with its volume when the stored type takes one too (a
+// type with a mix keeps its mix, setMixStepType), else DEFAULT_MIX without a volume, since the stored
+// stage has no mix yet to work a volume out from; for a T type, mixStepTypeNote's sentence.
+function mixStepNote(plan, id, type, storedType) {
+  if (!mixStepTypeUsesMix(type)) {
+    return mixStepTypeNote(type, null, "");
+  }
   const mix = plan.stageList.get(id).settings.destinationMix;
-  if (mix === null) {
-    // Not one the page makes, but a plan file could hold it.
-    return [nameField, createElement("p", "Doesn't mix: it has no mix after dispensing.", "note")];
+  if (!mixStepTypeUsesMix(storedType) || mix === null) {
+    return mixStepTypeNote(type, DEFAULT_MIX, "");
   }
   const volume = transfersIn(plan, id).length === 0 ? " (no wells yet)" : mixVolumeText(plan, id, "destination");
-  const note = `Mixes each well: ${mix.share}% of the well${volume}, ${countOf(mix.times, "time")}, at ${mix.speed} µL/s.`;
-  return [nameField, createElement("p", note, "note mix-step-note")];
+  return mixStepTypeNote(type, mix, volume);
 }
 
 // The two ends of a stage as the box shows them: the logic's end, the draft's names for that end's
@@ -10997,7 +11085,7 @@ const BOX_ENDS = [
 // they're chosen (the names in BOX_ENDS); `original` the same before any change; `redraw` redraws
 // what holds the grid after a change; `mixTooltip(boxEnd)` gives a Mix checkbox's tooltip.
 // `mixed`, for a run randomization's card (section 7), shows where its stages differ: a mode null
-// is "Mixed" rather than "(not one of the modes)", and a Mix null is indeterminate;
+// is "Mixed", and a Mix null is indeterminate;
 // `mixed.mixBlockedReason(boxEnd)` says why Mix can't be used under a Mixed mode, or null. It's
 // null for a stage's box.
 function createSettingsGrid({ draft, original, redraw, mixTooltip: tooltipFor, mixed = null }) {
@@ -11007,10 +11095,10 @@ function createSettingsGrid({ draft, original, redraw, mixTooltip: tooltipFor, m
     ...BOX_ENDS.map((boxEnd) => createElement("span", boxEnd.heading, "field-name")),
     createElement("span", "Mode", "field-name"),
     ...BOX_ENDS.map((boxEnd) => {
-      const offerNotAMode = original[boxEnd.mode] === null;
+      // Only a run randomization's card can hold no mode at an end (Mixed): every stage's end is a mode.
+      const offerMixed = mixed !== null && original[boxEnd.mode] === null;
       const onChoose = (name) => chooseMode(draft, original, boxEnd, name, redraw);
-      const notAModeLabel = mixed === null ? "(not one of the modes)" : MIXED;
-      return createModeMenu(boxEnd.end, `${boxEnd.heading} mode`, draft[boxEnd.mode], offerNotAMode, onChoose, notAModeLabel);
+      return createModeMenu(boxEnd.end, `${boxEnd.heading} mode`, draft[boxEnd.mode], offerMixed, onChoose);
     }),
     createElement("span", "Mix", "field-name"),
     ...BOX_ENDS.map((boxEnd) =>
@@ -11022,47 +11110,70 @@ function createSettingsGrid({ draft, original, redraw, mixTooltip: tooltipFor, m
   return grid;
 }
 
-// Puts the mode called `name` (or null for "(not one of the modes)") in the draft for one end, and
-// keeps that end's Mix as section 10 says: a mode that can't mix unchecks it; going back to "(not
-// one of the modes)" restores whether it mixed there (`original`); a mode that can mix keeps it as
-// it is (so after a mode that can't mix, the checkbox comes back unchecked). Then calls `redraw`.
+// Puts the mode called `name` (or null for "Mixed", on a run randomization's card) in the draft for
+// one end, and keeps both ends' Mix as section 10 says: an end that then can't mix (draftEndCanMix:
+// the source's answer depends on the destination's mode) is unchecked; going back to Mixed restores
+// whether it mixed there (`original`); an end that can mix keeps it as it is (so after a mode that
+// can't mix, the checkbox comes back unchecked). Then calls `redraw`.
 function chooseMode(draft, original, boxEnd, name, redraw) {
   draft[boxEnd.mode] = name;
   if (name === null) {
     draft[boxEnd.mix] = original[boxEnd.mix];
-  } else if (!canMix(boxEnd.end, name)) {
-    draft[boxEnd.mix] = false;
+  }
+  for (const other of BOX_ENDS) {
+    if (!draftEndCanMix(draft, other)) {
+      draft[other.mix] = false;
+    }
   }
   redraw();
 }
 
-// True if the mode called `name` at `end` can mix (it has a mixing technique), e.g.
-// canMix("destination", "Non-Contact") → false.
-function canMix(end, name) {
-  const mode = modesFor(end).find((candidate) => candidate.name === name);
-  return mode !== undefined && mode.mixingTechnique !== null;
+// True if the draft's end `boxEnd` can mix with the draft's modes (the logic's canMix). An end
+// whose own mode is Mixed (null) counts as able (its stages are checked one by one instead,
+// mixUnderMixedBlocked); with the other end Mixed, the destination's answer needs only its own mode,
+// and the source is taken as able, since it can be told only stage by stage (runRandomization then
+// refuses a stage that can't).
+function draftEndCanMix(draft, boxEnd) {
+  const sourceMode = draft.aspirate;
+  const destinationMode = draft.dispense;
+  if (draft[boxEnd.mode] === null) {
+    return true;
+  }
+  if (boxEnd.end === "destination") {
+    return canMix({ sourceMode: modesFor("source")[0].name, destinationMode, mixType: null }, "destination");
+  }
+  if (destinationMode === null) {
+    return true;
+  }
+  return canMix({ sourceMode, destinationMode, mixType: null }, "source");
 }
 
-// One end's Mix cell (section 10): a checkbox, checked while that end mixes in the draft; for a mode
-// that can't mix, "Can't mix" instead; for an end that isn't one of the modes, the checkbox showing
-// whether it mixes there, disabled. The cell's tooltip, `tooltip`, says what the checkbox does.
+// The tooltip of an end's "Can't mix", e.g. "Non-Contact can't mix." (at the source: "The source
+// can't mix with Slow at the source and Non-Contact at the destination.").
+function cantMixTooltip(draft, boxEnd) {
+  if (boxEnd.end === "destination") {
+    return `${draft.dispense} can't mix.`;
+  }
+  return `The source can't mix with ${draft.aspirate} at the source and ${draft.dispense} at the destination.`;
+}
+
+// One end's Mix cell (section 10): a checkbox, checked while that end mixes in the draft; for an
+// end that can't mix with the draft's modes, "Can't mix" instead. The cell's tooltip, `tooltip`,
+// says what the checkbox does.
 function createMixCell(draft, boxEnd, tooltip) {
   const cell = createElement("span", "", "mix-cell");
-  const mode = draft[boxEnd.mode];
-  if (mode !== null && !canMix(boxEnd.end, mode)) {
+  if (!draftEndCanMix(draft, boxEnd)) {
     cell.classList.add("cannot-mix");
     cell.textContent = "Can't mix";
-    cell.title = `${mode} can't mix.`;
+    cell.title = cantMixTooltip(draft, boxEnd);
     return cell;
   }
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
   checkbox.checked = draft[boxEnd.mix];
   checkbox.setAttribute("aria-label", boxEnd.mixName);
-  // The tooltip is on the cell and the checkbox both, so it shows over a disabled checkbox too.
-  cell.title = mode === null ? "Choose a mode to switch mixing." : tooltip;
+  cell.title = tooltip;
   checkbox.title = cell.title;
-  checkbox.disabled = mode === null;
   checkbox.addEventListener("change", () => {
     draft[boxEnd.mix] = checkbox.checked;
   });
@@ -11078,7 +11189,7 @@ function createMixCell(draft, boxEnd, tooltip) {
 // click, so the checkbox shows the draft.
 function createMixedMixCell({ draft, original, boxEnd, tooltip, blockedReason, redraw }) {
   const mode = draft[boxEnd.mode];
-  if (mode !== null && !canMix(boxEnd.end, mode)) {
+  if (!draftEndCanMix(draft, boxEnd)) {
     return createMixCell(draft, boxEnd, tooltip);
   }
   const cell = createElement("span", "", "mix-cell");
@@ -11137,16 +11248,15 @@ function mixVolumeText(plan, id, end) {
   return ` (≈ ${range} µL)`;
 }
 
-// One end's menu of pipetting modes (modesFor), with "(not one of the modes)" first if the stage's
-// settings there aren't one of them (`offerNotAMode`), so it can be chosen again after another mode;
-// a run randomization's card says `notAModeLabel` ("Mixed") there instead (section 7).
+// One end's menu of pipetting modes (modesFor), with "Mixed" first on a run randomization's card
+// where its stages differ (`offerMixed`; section 7), so it can be chosen again after another mode.
 // Its column heading isn't its label, so `accessibleName` (e.g. "Aspirate mode") names it for screen
-// readers. `chosen` is the mode shown (null for that line); `onChoose` gets the mode's name, or null.
-function createModeMenu(end, accessibleName, chosen, offerNotAMode, onChoose, notAModeLabel = "(not one of the modes)") {
+// readers. `chosen` is the mode shown (null for Mixed); `onChoose` gets the mode's name, or null.
+function createModeMenu(end, accessibleName, chosen, offerMixed, onChoose) {
   const menu = document.createElement("select");
   menu.setAttribute("aria-label", accessibleName);
-  if (offerNotAMode) {
-    menu.append(new Option(notAModeLabel, ""));
+  if (offerMixed) {
+    menu.append(new Option(MIXED, ""));
   }
   for (const mode of modesFor(end)) {
     menu.append(new Option(mode.name, mode.name));
@@ -11393,14 +11503,14 @@ function saveComponentDraft(plan, name, draft) {
 }
 
 // A stage's Save: renames it (if the name changed) and changes its settings, as one edit
-// (changeStageSettings, which checks them); a mix step's Save only renames it. The settings are built end by end (stageEndSettings),
-// from the draft's mode and Mix (section 10).
+// (changeStageSettings, which checks them); a mix step's Save renames it and sets its type of mix
+// (setMixStepType, when it changed). The settings are built end by end (stageEndSettings), from the
+// draft's mode and Mix (section 10).
 function saveStageDraft(plan, id, draft) {
   const stage = plan.stageList.get(id);
   const saved = draft.name === stage.name ? plan : renameStage(plan, id, draft.name);
   if (draft.mixStep === true) {
-    // A mix step's box changes only its name (section 10).
-    return saved;
+    return draft.type === stage.settings.mixType ? saved : setMixStepType(saved, id, draft.type);
   }
   const settings = { ...stage.settings };
   for (const boxEnd of BOX_ENDS) {
@@ -11410,19 +11520,14 @@ function saveStageDraft(plan, id, draft) {
 }
 
 // One end's settings as Save builds them (section 10), from the stage's `settings`, the draft's mode
-// `name` for the end and whether its Mix is `checked`. An end still showing "(not one of the modes)"
-// (`name` null) keeps its technique, liquid type and mix. Otherwise the mode's settings, with its
-// mixing technique when Mix is checked (modeSettings, which throws for a mode that can't mix), and
-// the end's mix: its own if it already mixes, else DEFAULT_MIX, or null when Mix is unchecked, e.g.
-// ({…no mixing…}, the source, "Slow", true) → { sourceTechnique: "OperationMix",
-// sourceLiquidType: "Slow", sourceMix: { share: 90, times: 3, speed: 400 } }.
+// `name` for the end and whether its Mix is `checked`: the mode's name (modeSettings) and the end's
+// mix: its own if it already mixes, else DEFAULT_MIX, or null when Mix is unchecked, e.g.
+// ({…no mixing…}, the source, "Slow", true) → { sourceMode: "Slow", sourceMix: { share: 90, times: 3,
+// speed: 400 } }. changeStageSettings then checks them (an end that mixes and can't is refused).
 function stageEndSettings(settings, boxEnd, name, checked) {
   const mixSetting = `${boxEnd.end}Mix`;
-  if (name === null) {
-    return {};
-  }
   return {
-    ...modeSettings(boxEnd.end, name, checked),
+    ...modeSettings(boxEnd.end, name),
     [mixSetting]: checked ? (settings[mixSetting] ?? DEFAULT_MIX) : null,
   };
 }

@@ -125,7 +125,8 @@ can't be written until it's fixed.
 A stage that only mixes: it moves no liquid, and each of its wells is mixed in place (a transfer
 from the well to itself, run with a technique that only mixes; ADR 0007, "Mixing"). On the page it's
 added with its own button, and shown with a ⟳ after its name. It's still a stage: it has a place in
-the stage order, uses the tips of its tip group, and becomes stage-worklist rows.
+the stage order, uses the tips of its tip group, and becomes stage-worklist rows. It has a **type of
+mix**.
 
 **Osmolality**
 The concentration of dissolved particles in a solution, per kilogram of water, in mOsm/kg
@@ -151,10 +152,21 @@ know what spills, so it tracks the well's contents as if the liquid had fit.
 
 **Pipetting mode**
 What the user chooses for how one end of a stage pipettes, such as "Slow" at the sources and
-"Non-Contact" at the destinations. Each pipetting mode stands for one Biomek technique and one
-liquid type (`docs/domain/biomek.md`), which are what the stage's settings hold. The liquid type
-needn't match the liquid moved: it sets things such as syringe speeds, so it's part of how to
-pipette. Some pipetting modes suit only one end; Non-Contact, for example, is for dispensing only.
+"Non-Contact" at the destinations. A stage stores each end's mode **by name**; the Biomek values it
+stands for (a technique, one for mixing, a liquid type and a speed, and for some destination modes
+the technique the source must use with it) are in `config/pipetting-modes.js` and are worked out
+from there when needed (ADR 0026). So changing a mode in `config/` changes every plan that uses it;
+to change what a mode does while old plans keep the old behavior, make a new mode. The speed is the
+aspirate speed at the sources and the dispense speed at the destinations, in µL/s. The liquid type
+needn't match the liquid moved: it's part of how to pipette, not a description of the liquid. Some
+pipetting modes suit only one end; Non-Contact, for example, is for dispensing only.
+
+**Type of mix**
+A named way a mix step mixes, chosen by the user. One kind takes the mix step's own mix (a share of
+the well, times and speed) from the stage worklist; others mix as set inside Biomek and read
+nothing from the worklist, so a mix step of such a type has no mix of its own. Which types exist,
+and the Biomek technique each uses, are in `config/mixing.js` (ADR 0026; `transfer-designer.md`,
+"Mix steps"). A mixing box gives its type to every mix step it makes.
 
 **Plan**
 Everything the tools hold about one experiment's liquid handling: its experiment name, its
@@ -239,8 +251,9 @@ copying one writes out the plan's components. It isn't kept in the plan. ("Stock
 for a component as it's made up, such as a 10 mM drug stock.)
 
 **Stage**
-A group of operations that can run in any order and share one set of settings: the technique and
-liquid type at the sources and at the destinations (chosen as pipetting modes). Stages run one after
+A group of operations that can run in any order and share one set of settings: the pipetting mode
+at the sources and at the destinations (or, for a mix step, its type of mix), and its mixes.
+Stages run one after
 another; within a stage, the order isn't fixed. Tips aren't part of a stage: tip changes come
 between stages, and choose the tips and the probes the stages after them use. A stage may use
 several labware types; the file writer splits it into substages. The term says what a stage *is*, not who makes it: for now the user builds

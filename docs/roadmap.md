@@ -3,7 +3,7 @@
 Where the project is headed. This is a plan, not a specification: nothing here is built until it has
 a specification (`name.md`) and Andy has approved it. Decisions are recorded as ADRs in `docs/adr/`.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-28
 
 ## Where things stand
 - The randomizer is released as **v0.1.0** (GitHub Releases; see `CHANGELOG.md`). Version numbers
@@ -584,6 +584,38 @@ Last updated: 2026-11-30
   dragged back out): specified after `main` was merged into the branch, and built (#155).
 - **Decided: stage numbers in file names will have four digits** (Andy, 2026-11-30; item 35,
   below). Not yet specified.
+- **GP_v2 option C built (#160, 2026-12-28, build 852)**, hands-off: specifications (reviewed by a
+  separate agent), build from the specifications only, code reviewed by a separate agent, checked in
+  headless Chrome. For the same plans, every Biomek file matches build 828's except T rows' mix
+  columns, now empty (decision 7d). Waiting on Andy's test, then the GP_v2 simulation run.
+- **Decided: GP_v2 names and speeds** (Andy, 2026-12-15; item 36, below): the designer writes the
+  GP_v2 project's renamed techniques, Fluids, and two speed columns; old plans are translated on
+  opening. **Specified** (Draft, 2026-12-15, hands-off workflow; ADR 0026, Proposed): two speeds in
+  a stage's settings (`stage-list.md`); modes with a speed, `fromGpV1Settings` and copied items
+  version 7 (`transfer-designer.md`); plan files version 15 (`plan-file.md`); `SrcAspSpeed` and
+  `DestDispSpeed` in `Stages.csv` (`file-writer.md`); speed-blind contact
+  (`possible-contamination.md`); the trash's copied items version (`trash.md`); ADR 0007 amended; `biomek.md`, "Techniques and liquid types in
+  GP_v2"; glossary "Pipetting mode". **2026-12-28: #161's quick changes to be redone here, then
+  #160 merged before the simulation run** (item 36, decisions 5 to 7). **Built (#160, 2026-12-15)**: code, tests and REPL of the
+  stage list, the transfer designer (`fromGpV1Settings`, copied items version 7), plan files
+  (version 15, versions 1 to 14 translated), the file writer (19 columns) and both config files;
+  the regression test committed failing first (83bb3a1); from the build's review, a `__proto__`
+  setting in a damaged old file is still refused, and a mode that can't mix is never translated to
+  mixing; the specifications and the build each reviewed by a separate agent, and checked in
+  headless Chrome (an old plan opens with its modes; the walk-throughs pass). Still to check by
+  Andy, then a simulation run on GP_v2. **Specified (Draft, 2026-12-28, option C; hands-off
+  workflow; ADR 0026 rewritten, Proposed)**: stages store each end's mode by name, or a mix step's
+  type of mix (`stage-list.md`); a new shared module, `biomek-settings`, works out each end's
+  technique, liquid type and speed from `config/`, the Non-Contact pairing included
+  (`biomek-settings.md`); modes by name, the mixing rule ("an end may mix only if it can"), types of
+  mix (Standard, T1 to T5; a T type has no mixes), a mixing box's type, copied items version 8 and
+  the config files, `config/former-names.js` new (`transfer-designer.md`); a new module translating
+  older builds' settings on the way in (`old-settings.md`); plan files version 16, versions 1 to 15
+  translated (`plan-file.md`); the six columns from `biomekSettings`, a T row's mix columns empty
+  (`file-writer.md`); contact read from the mode (`possible-contamination.md`); the trash's copied
+  items (`trash.md`); the page's Type of mix menus (`transfer-designer-page.md`); `biomek.md`
+  (Transfer_Above_v2, Temp_Transfer_Above_Mix_v2, T1 to T5, from #161); ADR 0007 note; glossary
+  "Pipetting mode" and "Type of mix". To be built by a new build agent from these specifications.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1434,6 +1466,121 @@ added on 2026-10-28 (Andy).
     changes what goes into the Biomek files (the file names and the paths in `Stages.csv`), so a
     simulation run with more than 99 stages comes before any real run.
 
+36. **GP_v2 names and speeds** (Andy, 2026-12-15; hands-off workflow): on 2026-12-15 Andy cleaned
+    up the Biomek project as **GP_v2** (`biomek.md`): the lab's techniques are renamed with a
+    version (`Transfer_Submerged_v1`, `Transfer_Submerged_Mix_v1`, `Transfer_Above_v1`,
+    `Mix_Only_v1`), liquid types Slow, Medium and Fast are deleted, **Fluids** is the only liquid
+    type the lab uses, and the techniques take their aspirate and dispense speeds from two new
+    worklist columns, `SrcAspSpeed` and `DestDispSpeed` (µL/s). Decided with Andy, 2026-12-15:
+    1. **Stages keep their liquid types and gain two speeds.** A stage's settings keep their four
+       names (a technique and a liquid type at each end), so a liquid type can be used again later,
+       and gain an aspirate speed at the sources and a dispense speed at the destinations. A
+       pipetting mode is then a technique, a liquid type and a speed (Slow 50, Medium 150, Fast 250,
+       Non-Contact 150 µL/s, keeping today's behavior). The technique names stay in
+       `config/pipetting-modes.js` and `config/mixing.js` only, so a `_v2` is a change there.
+    2. **Old plans are translated on opening.** Plan files go to format version 15; versions 1 to 14
+       (and older copied items) open with GP_v1's names translated to the mode they stood for
+       (`Operation` + `Slow` → Slow, with its new technique, Fluids and 50 µL/s, and so on), since
+       Biomek no longer has the old names.
+    3. **Mix step rows leave the two speed columns empty**, as any column a row doesn't use is
+       (`biomek.md`, "Worklist-driven steps"); `Mix_Only_v1` has its own fixed speeds.
+    4. **The shared-tips regression fixture stays untouched.** Its test translates the fixture's
+       `Stages.csv` (the Medium mode's names and speed, read from `config/`) and compares byte for
+       byte; the changed test is committed first and shown to fail against the code before the
+       change, then the code is changed until it passes.
+    **Decided 2026-12-28 (Andy), finishing the topic:**
+    5. **#161's quick changes are redone properly here, and #161 is closed unmerged.** Its code is
+       not carried over: the builder works from new specifications only. Its branch
+       (`transfer-above-v2`) is kept until this PR is merged, since build 828 comes from it and
+       matches the Biomek today; then it's deleted. What #161 needed stays needed and is specified
+       here: a Non-Contact row uses `Transfer_Above_v2` at both ends, or
+       `Temp_Transfer_Above_Mix_v2` at the source when the source mixes (it reads the source mix
+       from the worklist); `Transfer_Above_v1` is being deleted, so plans naming it open with v2; a
+       mix step has a type of mix, Standard or T1 to T5 (techniques reading no worklist variables),
+       chosen in its box or in the mixing wizard (`biomek.md` has the facts, 2026-12-16 and 17).
+       The pairing goes in the designer itself, so a setting the pairing can't do is refused as
+       it's made, not when files are written.
+    6. **Old names live only in config, in a new file, `config/former-names.js`,** with two
+       tables: `GP_V1_NAMES` (moved from `transfer-designer.js`; fixed history, never edited) and
+       each current technique's **former names** (e.g. `Transfer_Above_v1` under
+       `Transfer_Above_v2`). Every plan, paste and browser copy, of any format version, opens with
+       former names replaced by current ones, so a rename is a config change only: the new name
+       in `pipetting-modes.js` or `mixing.js`, the old one added to `former-names.js`. This
+       answers the open question below about `_v1` names once a `_v2` exists: translated.
+    7b. **A stage stores its choices, not Biomek values** (Andy, 2026-12-28, "C"; **replaces**
+       decision 1's liquid type per stage, and 7a's "a stage stores the technique that's
+       written"): each end of a stage holds its **mode's name** (and a mix step its **type of
+       mix**) with its mixes; the technique, liquid type and speed of each end, the pairing
+       included, are worked out from `config/` **when they're needed**, by one function in a new
+       shared module (`src/shared/biomek-settings/`, name to settle in the specification) that the
+       file writer, the designer's checks and the page all use. So a change to a mode in config
+       changes every plan that uses it, as a change to a labware type in `config/deck.js` or to
+       a mix rule already does; the Records folder written with each run is the snapshot of what
+       actually ran. Why (Andy chose it over storing name and values, or values only): one source
+       of truth, no copies to drift, no guessing a mode back from its values, and modes then work
+       as labware and mixes already do. Consequences: liquid types live per mode in config; every
+       end must be a mode (a plan whose stage isn't, such as one with stand-in names from before
+       2026-10-28, is refused on opening, naming the stage); a free speed per stage, if wanted,
+       would be an override on a mode; renaming a mode needs its old name in
+       `config/former-names.js`; **the lab rule**: to change what a mode does while old plans keep
+       the old behavior, make a new mode, don't edit the old one (as for techniques, `_v2`).
+       Plan file version 15 changes shape before it's released (no new version).
+    7c. **Old plans are translated once, on the way in** (Andy, 2026-12-28): opening a plan file
+       (Open, or a Records `plan.json`), restoring the browser copy and pasting copied items all
+       call one function, in its own module in the transfer designer's folder (e.g.
+       `old-settings.js`), before any checks and only in memory; saving writes the new shape. Each
+       end becomes the mode its old values stood for: GP_v1 pairs by `GP_V1_NAMES`; GP_v2 values
+       (version 15 as #160's and #161's builds wrote it) by matching the current modes after
+       replacing former names; mix steps by their technique (`Mix_Only_v1` → Standard, `T3` →
+       T3); an end matching nothing is refused, naming the stage. The function holds no names: its
+       tables come from `config/former-names.js` and the modes in config.
+    7e. **Hands-off workflow for the rest of this topic** (Andy, 2026-12-28). Choice made for Andy
+       (listed in the PR): the new shape of a plan file is **format version 16** (copied items
+       **version 8**), not a change to the unreleased version 15, so files written by #160's and
+       #161's builds stay recognisable as version 15 and are translated (7c) rather than told
+       apart by their shape.
+    7d. **Mix types** (Andy, 2026-12-28): Standard or T1 to T5, chosen in a mix step's box or in
+       the mixing wizard (a mixing box gives its type to all its mix steps), as in build 828; the
+       types and their techniques are listed in `config/mixing.js`, and a mix step stores its
+       type's **name** (7b). A **T type's row leaves the mix columns empty** (it reads no
+       variables; an empty cell means "not used"). **A T type stores no mix and skips the
+       share-based mix volume checks**, which test a mix it doesn't do; switching back to Standard
+       starts from the default mix. **Any type refuses an empty well** through the existing check, not
+       a new one: a mix step's 1 µL placeholder transfer from an empty well is an overdraw, a
+       contents problem that holds back the Biomek files (`transfer-designer.md`, "Mix steps"),
+       which keeps decision D of 2026-11-11 (empty wells can be picked in a mixing box). Waiting on the Biomek:
+       each T type's aspirate volume, then a check that every well holds at least that much (the
+       specification marks this Draft until then).
+    7a. **The pairing, done properly** (Andy, 2026-12-28; its first sentence replaced by 7b): a
+       stage **stores** the technique that's
+       written (a Non-Contact stage holds `Transfer_Above_v2`, or its mixing partner, at the
+       source), so the file writer only copies. The designer fills in the pair when a mode or mix
+       is set, and its settings check refuses a stage that doesn't match. **Pairs only on
+       destination modes:** a destination's pair replaces the source mode's own technique, keeping
+       the source's speed and liquid type; a mixing source with a pair that has no mixing technique
+       is refused as the mix is set. Config's check refuses a pair on any mode usable at the source
+       (not supported; no mode needs it, and two demands would need a conflict rule nobody can
+       write yet). **In config:** each mode has `pairedSource` and `pairedMixingSource` (Non-Contact:
+       `Transfer_Above_v2` and `Temp_Transfer_Above_Mix_v2`; the others `null`); config's tests
+       check a pair is only on a destination-only mode, `pairedMixingSource` only with
+       `pairedSource`, and neither is a source mode's own technique. **As you edit:** a stage's
+       settings follow from four choices (source mode, destination mode, each end's mixing), never
+       from the order they were made; nothing chosen is reset; changing the destination can switch
+       the source's technique (pair ↔ its own mode's), changing the source never touches the
+       destination; one function does this everywhere modes are set.
+    7. **All Biomek names are to be reviewed when Andy is back at the Biomek** (after 2027-01-02),
+       including `Temp_Transfer_Above_Mix_v2` and T1 to T5, which don't follow the naming rules of
+       2026-12-15 yet. Until then the specifications use today's names.
+    **To check at the Biomek** (after 2027-01-02): what T1 to T5 do, and **how much each
+    aspirates** (then add it to `config/mixing.js` and check wells against it, decision 7d); how `Transfer_Above_v2`'s
+    aspirate differs from `Transfer_Submerged_v1`'s; whether a mix step's 1 µL placeholder transfer
+    matters to a T type; the largest speed accepted in `SrcAspSpeed` / `DestDispSpeed`; then a
+    simulation run of GP_v2 with this PR's build (with a Non-Contact stage mixing at its source and
+    a T type mix step), then a real run with liquid.
+    **Still open (later):** a free speed per stage in place of the three modes.
+    It changes what goes into the Biomek files, so a simulation run of GP_v2 with designer-written
+    files comes before any real run.
+
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
 1. Finish the Biomek files button (item 7): Claude Code builds the page. Then **one simulation run**
@@ -1498,7 +1645,10 @@ final Biomek runs, so they test the files as they will be:
 26. Four-digit stage numbers (item 35), added on 2026-11-30: specifications, then build. It
     changes what goes into the Biomek files (file names and the paths to them), so it comes before
     the final runs.
-27. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+27. GP_v2 names and speeds (item 36), added on 2026-12-15: specifications, then build. It changes
+    what goes into the Biomek files (names and two columns), so it comes before the final runs,
+    which use GP_v2.
+28. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a
@@ -1567,6 +1717,19 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **No volume check for T type mix steps** (Andy, 2026-12-28; roadmap item 36, decision 7d). What
+  is done: a T1 to T5 mix step only refuses an empty well; the designer doesn't know how much each
+  T technique aspirates, so a well holding less than that passes and could fail on the Biomek. Why:
+  each type's volume is set inside the technique in Biomek, and isn't known here yet (to check
+  after 2027-01-02). Doing it properly: each type's aspirate volume in `config/mixing.js`, and the
+  designer refusing a T step on any well holding less, with a message naming the well. Until then,
+  a simulation run before any real run with a T step.
+- **The stage settings' names are listed in more than one place** (2026-12-15, #160's review):
+  `SETTING_NAMES` in `stage-list.js`, `STAGE_SETTING_ORDER` in `transfer-designer.js` and the test
+  helpers, and the two speed names in `plan-file.js` and `transfer-designer.js`. Doing it properly:
+  export the list from `stage-list.js` and use it everywhere. Left for now to keep #160 to its topic.
+- **Shared test helpers sit in `tests/fixtures/`** (2026-12-15, #160): `gp-v1-settings.js` is
+  helper code, not fixture data. A `tests/helpers/` folder would describe it better.
 Shortcuts taken knowingly, each with what doing it properly would mean.
 - **No keyboard way to take something out of the trash** (2026-11-11, item 32): an entry can only
   be dragged out with the mouse, so someone who can't use one can't get anything back except by

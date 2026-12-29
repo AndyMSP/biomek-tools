@@ -2,7 +2,8 @@
 // transfer-designer.md, and each row of its error table and each order of checks has one.
 //
 // They use the real config/pipetting-modes.js, config/tip-types.js and config/deck.js, and also check
-// the first two, and DEFAULT_MIX, MIX_STEP_MODE, MIX_STEP_VOLUME and MIX_VOLUME_TOLERANCE in config/mixing.js (ADR 0009). Tests find what they need in the config files rather than naming it, so
+// the first two, and DEFAULT_MIX, MIX_STEP_TYPES, MIX_STEP_LIQUID_TYPE, DEFAULT_MIX_STEP_TYPE,
+// MIX_STEP_VOLUME and MIX_VOLUME_TOLERANCE in config/mixing.js, and config/former-names.js (ADR 0009). Tests find what they need in the config files rather than naming it, so
 // they still pass when the configuration changes.
 
 import { describe, test } from "node:test";
@@ -16,15 +17,19 @@ import { GRID_96, GRID_1X12_NUMBERED, WellGrid } from "../../shared/well-grid/we
 import {
   DEFAULT_MIX as CONFIGURED_DEFAULT_MIX,
   MIN_MIX_VOLUME,
-  MIX_STEP_MODE,
   MIX_STEP_VOLUME,
   MIX_VOLUME_TOLERANCE,
+  MIX_STEP_TYPES,
+  MIX_STEP_LIQUID_TYPE,
+  DEFAULT_MIX_STEP_TYPE,
 } from "../../../config/mixing.js";
+import * as FORMER_NAMES from "../../../config/former-names.js";
 import { checkName } from "../../shared/input-checks/input-checks.js";
 import { describeValue } from "../../shared/error-messages/error-messages.js";
 import { tipGroups as sharedTipGroups } from "../../shared/tip-groups/tip-groups.js";
 import { replay } from "../../shared/contents-tracking/contents-tracking.js";
 import { writeRunFiles } from "../../shared/file-writer/file-writer.js";
+import { toGpV1Settings, toGpV2Settings } from "../../../tests/fixtures/gp-v1-settings.js";
 import {
   NEW_STAGE_NAME,
   NEW_MIX_STEP_NAME,
@@ -114,6 +119,13 @@ import {
   deleteItems,
   COPIED_ITEMS_FORMAT,
   COPIED_ITEMS_VERSION,
+  biomekSettings,
+  canMix,
+  mixStepTypes,
+  mixStepType,
+  setMixStepType,
+  mixStepTypeUsesMix,
+  DEFAULT_MIX_STEP_TYPE as EXPORTED_DEFAULT_MIX_STEP_TYPE,
   isWellUsed,
   isWellToFill,
   moveWell,
@@ -300,6 +312,43 @@ function exampleMix() {
   return { share: 90, times: 3, speed: 400 };
 }
 
+// Copied items `copied` with every settings value they hold in GP_v1's form (toGpV1Settings), as a
+// copy made before 2026-12-15 (copied items version 1 to 6) held them: a stage's, each of a tip
+// group's stages', a randomization's own and each of its stages', and each of a transfer table's or
+// mixing box's stages' (transfer-designer.md, "Copied items version 8"). A new object; `copied`
+// isn't changed. e.g. withGpV1Settings({ ...copyOf(plan, items), version: 6 }).
+function withGpV1Settings(copied) {
+  return withSettingsAs(copied, toGpV1Settings);
+}
+
+// Copied items `copied` with every settings value they hold in the form of 2026-12-15
+// (toGpV2Settings), as a version 7 copy held them. A new object; `copied` isn't changed.
+function withGpV2Settings(copied) {
+  return withSettingsAs(copied, toGpV2Settings);
+}
+
+// Copied items `copied` with every settings value they hold changed by `toOlder`, as a new object.
+function withSettingsAs(copied, toOlder) {
+  const older = JSON.parse(JSON.stringify(copied));
+  // The copied stage `stage` ({ name, settings, transfers }) with its settings in GP_v1's form.
+  const olderStage = (stage) => {
+    stage.settings = toOlder(stage.settings);
+  };
+  for (const item of older.items) {
+    if (item.kind === "stage") {
+      olderStage(item.stage);
+    } else if (item.kind === "tipGroup") {
+      item.stages.forEach(olderStage);
+    } else {
+      if (item.kind === "randomization") {
+        item.randomization.settings = toOlder(item.randomization.settings);
+      }
+      item.stages.forEach((owned) => olderStage(owned.stage));
+    }
+  }
+  return older;
+}
+
 // A pipetting mode that can mix, usable at both ends, and one that can't (Non-Contact, at the
 // destination only), found in PIPETTING_MODES.
 const MIXING_MODE = PIPETTING_MODES.find(
@@ -307,19 +356,24 @@ const MIXING_MODE = PIPETTING_MODES.find(
 );
 const NON_MIXING_MODE = PIPETTING_MODES.find((mode) => mode.mixingTechnique === null);
 
-// The default mix step settings, built from config/mixing.js: MIX_STEP_MODE at both ends, no source
-// mix, and DEFAULT_MIX at the destination (transfer-designer.md, "Mix steps"). A new object each
-// time.
+// The default mix step settings, built from config/mixing.js: no modes, DEFAULT_MIX_STEP_TYPE, no
+// source mix, and DEFAULT_MIX at the destination (transfer-designer.md, "Mix steps"). A new object
+// each time.
 function mixStepDefaults() {
   return {
-    sourceTechnique: MIX_STEP_MODE.technique,
-    sourceLiquidType: MIX_STEP_MODE.liquidType,
-    destinationTechnique: MIX_STEP_MODE.technique,
-    destinationLiquidType: MIX_STEP_MODE.liquidType,
+    sourceMode: null,
+    destinationMode: null,
+    mixType: DEFAULT_MIX_STEP_TYPE,
     sourceMix: null,
     destinationMix: { ...CONFIGURED_DEFAULT_MIX },
   };
 }
+
+// A type of mix that takes no mix (a T type), found in MIX_STEP_TYPES by usesMix.
+const T_TYPE = MIX_STEP_TYPES.find((type) => !type.usesMix);
+
+// A destination-only mode with a pair (Non-Contact today), found in PIPETTING_MODES.
+const PAIRED_MODE = PIPETTING_MODES.find((mode) => mode.pairedSource !== null);
 
 // A well on PLATE, e.g. plateWell("A1") → { labware: "Plate1", well: "A1" }.
 function plateWell(well) {
@@ -431,19 +485,78 @@ function withCellsIn(plan, well, volume) {
   return addToWells(withSuspension, [well], "Media", volume * 0.9);
 }
 
+// Every current technique: each mode's technique, mixing technique and pairs, and each type of mix's
+// technique, e.g. Set { "Transfer_Submerged_v1", …, "Mix_Only_v1", "T1", … }.
+function currentTechniques() {
+  return new Set(
+    [
+      ...PIPETTING_MODES.flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+        mode.pairedSource,
+        mode.pairedMixingSource,
+      ]),
+      ...MIX_STEP_TYPES.map((type) => type.technique),
+    ].filter((name) => name !== null),
+  );
+}
+
+// The current pipetting modes' names, e.g. Set { "Slow", "Medium", "Fast", "Non-Contact" }.
+function currentModeNames() {
+  return new Set(PIPETTING_MODES.map((mode) => mode.name));
+}
+
+// The current types of mix's names, e.g. Set { "Standard", "T1", … }.
+function currentTypeNames() {
+  return new Set(MIX_STEP_TYPES.map((type) => type.name));
+}
+
+// The problems of a former-names map (config/former-names.js): each key and value must be a valid
+// name, each value one of `current`, and no key one of `current` (a former name still in use would be
+// ambiguous). Gives a list of problems, [] for none, e.g. ({ Slow: "Slow" }, modes) → ['key "Slow" is
+// a current name'].
+function formerNamesProblems(map, current) {
+  const problems = [];
+  for (const [key, value] of Object.entries(map)) {
+    for (const name of [key, value]) {
+      try {
+        checkName(name, "name");
+      } catch (error) {
+        problems.push(error.message);
+      }
+    }
+    if (!current.has(value)) {
+      problems.push(`value ${describeValue(value)} isn't a current name`);
+    }
+    if (current.has(key)) {
+      problems.push(`key ${describeValue(key)} is a current name`);
+    }
+  }
+  return problems;
+}
+
 describe("transfer-designer", () => {
   // --- Configuration: config/pipetting-modes.js ---
 
-  test("each pipetting mode has exactly name, technique, mixingTechnique, liquidType, ends and touchesLiquid", () => {
+  test("each pipetting mode has exactly name, technique, mixingTechnique, pairedSource, pairedMixingSource, liquidType, speed, ends and touchesLiquid", () => {
     for (const mode of PIPETTING_MODES) {
       assert.deepEqual(Object.keys(mode).sort(), [
         "ends",
         "liquidType",
         "mixingTechnique",
         "name",
+        "pairedMixingSource",
+        "pairedSource",
+        "speed",
         "technique",
         "touchesLiquid",
       ]);
+    }
+  });
+
+  test("each mode's speed is a number above 0", () => {
+    for (const mode of PIPETTING_MODES) {
+      assert.ok(Number.isFinite(mode.speed) && mode.speed > 0, mode.name);
     }
   });
 
@@ -480,13 +593,29 @@ describe("transfer-designer", () => {
     }
   });
 
-  test("the lab's modes: Slow, Medium and Fast mix with OperationMix; Non-Contact can't mix", () => {
-    // The mixing technique of the mode called `name`, e.g. "Medium" → "OperationMix".
-    const mixingOf = (name) => PIPETTING_MODES.find((mode) => mode.name === name).mixingTechnique;
+  test("the lab's modes (GP_v2): Slow, Medium and Fast use Transfer_Submerged_v1 and mix with Transfer_Submerged_Mix_v1; Non-Contact uses Transfer_Above_v2, can't mix, and pairs the source with Transfer_Above_v2 or Temp_Transfer_Above_Mix_v2; all use Fluids", () => {
+    // The mode called `name`, e.g. "Medium" → its entry in config/.
+    const modeNamed = (name) => PIPETTING_MODES.find((mode) => mode.name === name);
     for (const name of ["Slow", "Medium", "Fast"]) {
-      assert.equal(mixingOf(name), "OperationMix", name);
+      assert.equal(modeNamed(name).technique, "Transfer_Submerged_v1", name);
+      assert.equal(modeNamed(name).mixingTechnique, "Transfer_Submerged_Mix_v1", name);
     }
-    assert.equal(mixingOf("Non-Contact"), null);
+    assert.equal(modeNamed("Non-Contact").technique, "Transfer_Above_v2");
+    assert.equal(modeNamed("Non-Contact").mixingTechnique, null);
+    assert.equal(modeNamed("Non-Contact").pairedSource, "Transfer_Above_v2");
+    assert.equal(modeNamed("Non-Contact").pairedMixingSource, "Temp_Transfer_Above_Mix_v2");
+    for (const name of ["Slow", "Medium", "Fast"]) {
+      assert.equal(modeNamed(name).pairedSource, null, name);
+      assert.equal(modeNamed(name).pairedMixingSource, null, name);
+    }
+    for (const mode of PIPETTING_MODES) {
+      assert.equal(mode.liquidType, "Fluids", mode.name);
+    }
+  });
+
+  test("the lab's modes' speeds: Slow 50, Medium 150, Fast 250, Non-Contact 150 µL/s", () => {
+    const speeds = Object.fromEntries(PIPETTING_MODES.map((mode) => [mode.name, mode.speed]));
+    assert.deepEqual(speeds, { Slow: 50, Medium: 150, Fast: 250, "Non-Contact": 150 });
   });
 
   test("each mode's name, technique and liquid type pass checkName, and no two names repeat", () => {
@@ -516,14 +645,14 @@ describe("transfer-designer", () => {
     }
   });
 
-  test("for each end, no technique-and-liquid-type pair repeats among its modes' techniques and mixing techniques, and each end has a mode", () => {
+  test("for each end, no technique, liquid type and speed repeat together among its modes' techniques and mixing techniques, and each end has a mode", () => {
     for (const end of ["source", "destination"]) {
       const modes = PIPETTING_MODES.filter((mode) => mode.ends.includes(end));
       assert.ok(modes.length > 0, end);
       const pairs = modes.flatMap((mode) =>
         [mode.technique, mode.mixingTechnique]
           .filter((technique) => technique !== null)
-          .map((technique) => JSON.stringify([technique, mode.liquidType])),
+          .map((technique) => JSON.stringify([technique, mode.liquidType, mode.speed])),
       );
       assert.equal(new Set(pairs).size, pairs.length, end);
     }
@@ -533,6 +662,29 @@ describe("transfer-designer", () => {
     const mode = PIPETTING_MODES.find((candidate) => candidate.name === DEFAULT_PIPETTING_MODE);
     assert.ok(mode !== undefined);
     assert.ok(mode.ends.includes("source") && mode.ends.includes("destination"));
+  });
+
+  test("the pairs: pairedSource and pairedMixingSource are valid names or null, only on destination-only modes, a mixing pair only with a pair, and neither a source mode's technique", () => {
+    const sourceTechniques = new Set(
+      PIPETTING_MODES.filter((mode) => mode.ends.includes("source")).flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+      ]),
+    );
+    for (const mode of PIPETTING_MODES) {
+      for (const pair of [mode.pairedSource, mode.pairedMixingSource]) {
+        if (pair !== null) {
+          assert.doesNotThrow(() => checkName(pair, "technique"), mode.name);
+          assert.ok(!sourceTechniques.has(pair), `${mode.name}: ${pair}`);
+        }
+      }
+      if (mode.pairedSource !== null) {
+        assert.deepEqual(mode.ends, ["destination"], mode.name);
+      }
+      if (mode.pairedMixingSource !== null) {
+        assert.notEqual(mode.pairedSource, null, mode.name);
+      }
+    }
   });
 
   // --- Configuration: config/tip-types.js ---
@@ -552,12 +704,12 @@ describe("transfer-designer", () => {
 
   // --- Configuration: config/mixing.js ---
 
-  test("DEFAULT_MIX is accepted by the stage list as a mix, at either end, with the mixing technique", () => {
+  test("DEFAULT_MIX is accepted by the stage list as a mix, at either end", () => {
     const plan = planWithStages(1);
     for (const end of ["source", "destination"]) {
       const settings = {
         ...defaultSettings(),
-        ...modeSettings(end, MIXING_MODE.name, true),
+        ...modeSettings(end, MIXING_MODE.name),
         [`${end}Mix`]: DEFAULT_MIX,
       };
       const changed = changeStageSettings(plan, "1", settings);
@@ -574,30 +726,114 @@ describe("transfer-designer", () => {
     assert.equal(DEFAULT_MIX.share, CONFIGURED_DEFAULT_MIX.share);
   });
 
-  test("config/mixing.js: MIX_STEP_MODE's technique and liquid type are names, the liquid type follows Biomek's rule, and the technique is no mode's technique or mixing technique", () => {
-    assert.deepEqual(Object.keys(MIX_STEP_MODE).sort(), ["liquidType", "technique"]);
-    assert.doesNotThrow(() => checkName(MIX_STEP_MODE.technique, "technique"));
-    assert.doesNotThrow(() => checkName(MIX_STEP_MODE.liquidType, "liquid type"));
-    assert.match(MIX_STEP_MODE.liquidType, /^[A-Za-z][A-Za-z0-9_]*$/);
-    for (const mode of PIPETTING_MODES) {
-      assert.notEqual(MIX_STEP_MODE.technique, mode.technique, mode.name);
-      assert.notEqual(MIX_STEP_MODE.technique, mode.mixingTechnique, mode.name);
-    }
-  });
-
   test("config/mixing.js: MIX_STEP_VOLUME is a number above 0", () => {
     assert.ok(Number.isFinite(MIX_STEP_VOLUME) && MIX_STEP_VOLUME > 0);
   });
 
+  test("config/mixing.js: MIX_STEP_TYPES is a non-empty list of { name, technique, usesMix }, names and techniques valid and unique, usesMix a boolean", () => {
+    assert.ok(Array.isArray(MIX_STEP_TYPES) && MIX_STEP_TYPES.length > 0);
+    for (const type of MIX_STEP_TYPES) {
+      assert.deepEqual(Object.keys(type).sort(), ["name", "technique", "usesMix"]);
+      assert.doesNotThrow(() => checkName(type.name, "type of mix"));
+      assert.doesNotThrow(() => checkName(type.technique, "technique"));
+      assert.equal(typeof type.usesMix, "boolean", type.name);
+    }
+    const names = MIX_STEP_TYPES.map((type) => type.name);
+    const techniques = MIX_STEP_TYPES.map((type) => type.technique);
+    assert.equal(new Set(names).size, names.length);
+    assert.equal(new Set(techniques).size, techniques.length);
+  });
+
+  test("config/mixing.js: no type's technique is any mode's technique, mixing technique or pair", () => {
+    const modeTechniques = new Set(
+      PIPETTING_MODES.flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+        mode.pairedSource,
+        mode.pairedMixingSource,
+      ]),
+    );
+    for (const type of MIX_STEP_TYPES) {
+      assert.ok(!modeTechniques.has(type.technique), type.name);
+    }
+  });
+
+  test("config/mixing.js: MIX_STEP_LIQUID_TYPE follows Biomek's rule, and DEFAULT_MIX_STEP_TYPE is a type that takes a mix", () => {
+    assert.doesNotThrow(() => checkName(MIX_STEP_LIQUID_TYPE, "liquid type"));
+    assert.match(MIX_STEP_LIQUID_TYPE, /^[A-Za-z][A-Za-z0-9_]*$/);
+    const type = MIX_STEP_TYPES.find((candidate) => candidate.name === DEFAULT_MIX_STEP_TYPE);
+    assert.ok(type !== undefined);
+    assert.equal(type.usesMix, true);
+  });
+
+  // --- Configuration: config/former-names.js ---
+
+  test("config/former-names.js: GP_V1_NAMES holds exactly GP_v1's eight pairs, each standing for what the table says, and is frozen", () => {
+    assert.deepEqual(
+      FORMER_NAMES.GP_V1_NAMES.map((pair) => ({ ...pair })),
+      [
+        { technique: "Operation", liquidType: "Slow", mode: "Slow", mixes: false },
+        { technique: "Operation", liquidType: "Medium", mode: "Medium", mixes: false },
+        { technique: "Operation", liquidType: "Fast", mode: "Fast", mixes: false },
+        { technique: "OperationMix", liquidType: "Slow", mode: "Slow", mixes: true },
+        { technique: "OperationMix", liquidType: "Medium", mode: "Medium", mixes: true },
+        { technique: "OperationMix", liquidType: "Fast", mode: "Fast", mixes: true },
+        { technique: "NonContact", liquidType: "Medium", mode: "Non-Contact", mixes: false },
+        { technique: "MixOnly2", liquidType: "Medium", mixType: "Standard" },
+      ],
+    );
+    assert.ok(Object.isFrozen(FORMER_NAMES.GP_V1_NAMES));
+    assert.ok(FORMER_NAMES.GP_V1_NAMES.every((pair) => Object.isFrozen(pair)));
+  });
+
+  test("config/former-names.js: every mode or type GP_V1_NAMES stands for is current, or a former name", () => {
+    const modeNames = new Set(PIPETTING_MODES.map((mode) => mode.name));
+    const typeNames = new Set(MIX_STEP_TYPES.map((type) => type.name));
+    for (const pair of FORMER_NAMES.GP_V1_NAMES) {
+      if (Object.hasOwn(pair, "mixType")) {
+        assert.ok(typeNames.has(pair.mixType) || Object.hasOwn(FORMER_NAMES.FORMER_MIX_TYPE_NAMES, pair.mixType));
+      } else {
+        assert.ok(modeNames.has(pair.mode) || Object.hasOwn(FORMER_NAMES.FORMER_MODE_NAMES, pair.mode));
+      }
+    }
+  });
+
+  test("config/former-names.js: the three maps' values are current names, and no key is a current name", () => {
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_TECHNIQUES, currentTechniques()), []);
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_MODE_NAMES, currentModeNames()), []);
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_MIX_TYPE_NAMES, currentTypeNames()), []);
+  });
+
+  test("config/former-names.js: the check of the maps works on small maps built here", () => {
+    const modeName = PIPETTING_MODES[0].name;
+    const typeName = MIX_STEP_TYPES[0].name;
+    assert.deepEqual(formerNamesProblems({ Old_name: modeName }, currentModeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ [modeName]: modeName }, currentModeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ Old_name: "Not_a_mode" }, currentModeNames()), []);
+    assert.deepEqual(formerNamesProblems({ Old_type: typeName }, currentTypeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ [typeName]: typeName }, currentTypeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ " Old": modeName }, currentModeNames()), []);
+  });
+
+  test("the names Biomek must find: no current technique (of a mode, a pair or a type) or liquid type is one of GP_V1_NAMES', or a key of FORMER_TECHNIQUES", () => {
+    const gpV1Techniques = new Set(FORMER_NAMES.GP_V1_NAMES.map((pair) => pair.technique));
+    const gpV1LiquidTypes = new Set(FORMER_NAMES.GP_V1_NAMES.map((pair) => pair.liquidType));
+    for (const technique of currentTechniques()) {
+      assert.ok(!gpV1Techniques.has(technique), technique);
+      assert.ok(!Object.hasOwn(FORMER_NAMES.FORMER_TECHNIQUES, technique), technique);
+    }
+    for (const liquidType of [...PIPETTING_MODES.map((mode) => mode.liquidType), MIX_STEP_LIQUID_TYPE]) {
+      assert.ok(!gpV1LiquidTypes.has(liquidType), liquidType);
+    }
+  });
+
   // --- Plans and modes ---
 
-  test("defaultSettings() gives the default mode's technique and liquid type at both ends, sourceMix and destinationMix null, and nothing else", () => {
-    const mode = PIPETTING_MODES.find((candidate) => candidate.name === DEFAULT_PIPETTING_MODE);
+  test("defaultSettings() gives exactly DEFAULT_PIPETTING_MODE at both ends, mixType null and no mixes", () => {
     assert.deepEqual(defaultSettings(), {
-      sourceTechnique: mode.technique,
-      sourceLiquidType: mode.liquidType,
-      destinationTechnique: mode.technique,
-      destinationLiquidType: mode.liquidType,
+      sourceMode: DEFAULT_PIPETTING_MODE,
+      destinationMode: DEFAULT_PIPETTING_MODE,
+      mixType: null,
       sourceMix: null,
       destinationMix: null,
     });
@@ -690,47 +926,33 @@ describe("transfer-designer", () => {
     }
   });
 
-  test("modeSettings and modeOf round-trip every mode at every end it allows, with mixes false and, for a mode that can mix, true", () => {
+  test("modeSettings and modeOf round-trip every mode at every end it allows: the setting stores the mode's name", () => {
     for (const mode of PIPETTING_MODES) {
       for (const end of mode.ends) {
+        assert.deepEqual(modeSettings(end, mode.name), { [`${end}Mode`]: mode.name });
         const settings = { ...defaultSettings(), ...modeSettings(end, mode.name) };
-        assert.deepEqual(modeSettings(end, mode.name), {
-          [`${end}Technique`]: mode.technique,
-          [`${end}LiquidType`]: mode.liquidType,
-        });
-        assert.deepEqual(modeSettings(end, mode.name, false), modeSettings(end, mode.name));
         assert.equal(modeOf(end, settings), mode.name, `${mode.name} at the ${end}`);
-        if (mode.mixingTechnique !== null) {
-          const mixing = { ...defaultSettings(), ...modeSettings(end, mode.name, true) };
-          assert.deepEqual(modeSettings(end, mode.name, true), {
-            [`${end}Technique`]: mode.mixingTechnique,
-            [`${end}LiquidType`]: mode.liquidType,
-          });
-          assert.equal(modeOf(end, mixing), mode.name, `${mode.name} mixing at the ${end}`);
-        }
       }
     }
   });
 
-  test('modeSettings("source", "Slow", true) gives OperationMix with Slow\'s liquid type', () => {
-    assert.deepEqual(modeSettings("source", "Slow", true), {
-      sourceTechnique: "OperationMix",
-      sourceLiquidType: "Slow",
-    });
+  test("modeOf gives null for a mix step's settings", () => {
+    for (const end of ["source", "destination"]) {
+      assert.equal(modeOf(end, mixStepDefaults()), null);
+    }
   });
 
-  test("modeSettings with mixes true refuses a mode that can't mix", () => {
-    assert.throws(() => modeSettings("destination", NON_MIXING_MODE.name, true), {
-      message:
-        `${NON_MIXING_MODE.name} can't mix, so it can't be used at the destination while the ` +
-        "destination mixes. Turn the destination's mixing off first.",
-    });
-  });
-
-  test("modeSettings checks the mode for the end before whether it can mix", () => {
-    assert.throws(() => modeSettings("source", NON_MIXING_MODE.name, true), {
-      message: new RegExp(`^"${NON_MIXING_MODE.name}" isn't a pipetting mode for the source\\.`),
-    });
+  test("biomekSettings, canMix and mixStepTypeUsesMix are re-exported from biomek-settings; DEFAULT_MIX_STEP_TYPE from config/; mixStepTypes() lists the types in config/ order, as a new list", () => {
+    const values = biomekSettings(defaultSettings());
+    const mode = PIPETTING_MODES.find((candidate) => candidate.name === DEFAULT_PIPETTING_MODE);
+    assert.equal(values.sourceTechnique, mode.technique);
+    assert.equal(canMix(defaultSettings(), "source"), mode.mixingTechnique !== null);
+    assert.equal(mixStepTypeUsesMix(DEFAULT_MIX_STEP_TYPE), true);
+    assert.equal(EXPORTED_DEFAULT_MIX_STEP_TYPE, DEFAULT_MIX_STEP_TYPE);
+    assert.deepEqual(mixStepTypes(), MIX_STEP_TYPES.map((type) => type.name));
+    const list = mixStepTypes();
+    list.push("x");
+    assert.deepEqual(mixStepTypes(), MIX_STEP_TYPES.map((type) => type.name));
   });
 
   test("modeSettings refuses a mode not allowed at an end, naming the modes there are", () => {
@@ -741,12 +963,6 @@ describe("transfer-designer", () => {
     assert.throws(() => modeSettings("source", destinationOnly.name), {
       message: `"${destinationOnly.name}" isn't a pipetting mode for the source. The modes for the source are ${sourceNames}.`,
     });
-  });
-
-  test("modeOf gives null for settings that match no mode", () => {
-    const settings = { ...defaultSettings(), sourceTechnique: "Unknown_Technique" };
-    assert.equal(modeOf("source", settings), null);
-    assert.equal(modeOf("destination", settings), DEFAULT_PIPETTING_MODE);
   });
 
   // --- Stages and stage order ---
@@ -1302,11 +1518,23 @@ describe("transfer-designer", () => {
     });
   });
 
-  test("changeStageSettings refuses MIX_STEP_MODE's technique at the destination only", () => {
-    const plan = planWithStages(1);
-    const settings = { ...defaultSettings(), destinationTechnique: MIX_STEP_MODE.technique };
-    assert.throws(() => changeStageSettings(plan, "1", settings), {
-      message: `"${MIX_STEP_MODE.technique}" only mixes, so it's used at both ends of a mix step or at neither.`,
+  test("changeStageSettings refuses a T type mix step with a mix, at either end, naming the type, and accepts it with none", (context) => {
+    if (T_TYPE === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    const { plan, id } = addMixStep(planWithStages(1), null);
+    const tSettings = { ...mixStepDefaults(), mixType: T_TYPE.name, destinationMix: null };
+    const message = `A ${T_TYPE.name} mix step mixes as set in Biomek, so it has no source mix or destination mix.`;
+    assert.throws(() => changeStageSettings(plan, id, { ...tSettings, destinationMix: exampleMix() }), { message });
+    assert.throws(() => changeStageSettings(plan, id, { ...tSettings, sourceMix: exampleMix() }), { message });
+    assert.equal(changeStageSettings(plan, id, tSettings).stageList.get(id).settings.mixType, T_TYPE.name);
+  });
+
+  test("changeStageSettings refuses a mix step whose type isn't a type of mix, naming the types", () => {
+    const { plan, id } = addMixStep(planWithStages(1), null);
+    assert.throws(() => changeStageSettings(plan, id, { ...mixStepDefaults(), mixType: "T9" }), {
+      message: `"T9" isn't a type of mix. The types are ${MIX_STEP_TYPES.map((type) => `"${type.name}"`).join(", ")}.`,
     });
   });
 
@@ -1431,32 +1659,26 @@ describe("transfer-designer", () => {
 
   // --- Mixing ---
 
-  test("setStageMix on a Medium source switches on mixing and OperationMix, keeping the liquid type and the destination's settings; null switches back", () => {
+  test("setStageMix on a Medium end sets that end's mix and changes nothing else; its biomekSettings give the mode's mixing technique; null switches back", () => {
     for (const end of ["source", "destination"]) {
-      const other = end === "source" ? "destination" : "source";
       const plan = planWithStages(1);
       const before = plan.stageList.get("1").settings;
       const mixing = setStageMix(plan, "1", end, exampleMix());
       const settings = mixing.stageList.get("1").settings;
-      assert.deepEqual(settings[`${end}Mix`], exampleMix(), end);
-      assert.equal(settings[`${end}Technique`], "OperationMix", end);
-      assert.equal(settings[`${end}LiquidType`], before[`${end}LiquidType`], end);
-      for (const setting of ["Technique", "LiquidType", "Mix"]) {
-        assert.deepEqual(settings[`${other}${setting}`], before[`${other}${setting}`], end);
-      }
+      assert.deepEqual(settings, { ...before, [`${end}Mix`]: exampleMix() }, end);
+      assert.equal(biomekSettings(settings)[`${end}Technique`], MIXING_MODE.mixingTechnique, end);
       const off = setStageMix(mixing, "1", end, null).stageList.get("1").settings;
-      assert.equal(off[`${end}Mix`], null, end);
-      assert.equal(off[`${end}Technique`], "Operation", end);
       assert.deepEqual(off, before, end);
     }
   });
 
-  test("setStageMix with a different mix on an end that mixes changes the mix and keeps OperationMix", () => {
+  test("setStageMix with a different mix on an end that mixes changes the mix only", () => {
     const plan = setStageMix(planWithStages(1), "1", "source", exampleMix());
     const changed = setStageMix(plan, "1", "source", { share: 50, times: 2, speed: 100 });
-    const settings = changed.stageList.get("1").settings;
-    assert.deepEqual(settings.sourceMix, { share: 50, times: 2, speed: 100 });
-    assert.equal(settings.sourceTechnique, "OperationMix");
+    assert.deepEqual(changed.stageList.get("1").settings, {
+      ...plan.stageList.get("1").settings,
+      sourceMix: { share: 50, times: 2, speed: 100 },
+    });
   });
 
   test("setStageMix giving the mix the end already has returns the same plan", () => {
@@ -1465,27 +1687,23 @@ describe("transfer-designer", () => {
     assert.equal(setStageMix(plan, "1", "destination", null), plan);
   });
 
-  test("setStageMix refuses a stage that isn't in the plan, an end that isn't one, an end that isn't a mode, a mode that can't mix and a mix the stage list refuses, each leaving the plan unchanged", () => {
+  test("setStageMix refuses a stage that isn't in the plan, a mix step, an end that isn't one, a destination that can't mix and a mix the stage list refuses, each leaving the plan unchanged", () => {
     let plan = planWithStages(1);
     plan = changeStageSettings(plan, "1", {
       ...defaultSettings(),
       ...modeSettings("destination", NON_MIXING_MODE.name),
     });
-    const custom = changeStageSettings(plan, "1", {
-      ...defaultSettings(),
-      sourceTechnique: "Custom_Technique",
-    });
+    const mixStep = addMixStep(plan, null);
+    const mixStepPlan = renameStage(mixStep.plan, mixStep.id, "Mix plate");
     const before = snapshot(plan);
     assert.throws(() => setStageMix(plan, "9", "source", exampleMix()), {
       message: `There's no stage "9" in the plan.`,
     });
+    assert.throws(() => setStageMix(mixStepPlan, mixStep.id, "destination", exampleMix()), {
+      message: "Stage 2, “Mix plate”, is a mix step: its mixing follows its type of mix.",
+    });
     assert.throws(() => setStageMix(plan, "1", "middle", exampleMix()), {
       message: 'The end must be "source" or "destination", but got "middle".',
-    });
-    assert.throws(() => setStageMix(custom, "1", "source", exampleMix()), {
-      message:
-        "The source's technique and liquid type aren't one of the pipetting modes, so its mixing " +
-        "can't be switched. Choose a mode for it first.",
     });
     assert.throws(() => setStageMix(plan, "1", "destination", exampleMix()), {
       message: `${NON_MIXING_MODE.name} can't mix. Choose another mode for the destination first.`,
@@ -1497,46 +1715,25 @@ describe("transfer-designer", () => {
     assert.equal(snapshot(plan), before);
   });
 
-  test("setStageMix checks the stage, then the end, then the end's mode, then the mix, then whether the mode can mix", () => {
+  test("setStageMix checks the stage, then a mix step, then the end, then the mix, then whether the end can mix", () => {
     let plan = planWithStages(1);
     plan = changeStageSettings(plan, "1", {
       ...defaultSettings(),
       ...modeSettings("destination", NON_MIXING_MODE.name),
     });
-    const custom = changeStageSettings(plan, "1", {
-      ...plan.stageList.get("1").settings,
-      sourceTechnique: "Custom_Technique",
-    });
+    const mixStep = addMixStep(plan, null);
     const badMix = { share: 0, times: 3, speed: 400 };
     assert.throws(() => setStageMix(plan, "9", "middle", badMix), { message: /^There's no stage/ });
-    assert.throws(() => setStageMix(custom, "1", "middle", badMix), { message: /^The end must be/ });
-    assert.throws(() => setStageMix(custom, "1", "source", badMix), {
-      message: /^The source's technique and liquid type aren't one of the pipetting modes/,
-    });
+    assert.throws(() => setStageMix(mixStep.plan, mixStep.id, "middle", badMix), { message: /is a mix step/ });
+    assert.throws(() => setStageMix(plan, "1", "middle", badMix), { message: /^The end must be/ });
     assert.throws(() => setStageMix(plan, "1", "destination", badMix), {
       message: /^The destination mix's share must be/,
     });
   });
 
-  test("changeStageSettings refuses a mix with the mode's technique, no mix with its mixing technique, and a mix with a mode that can't mix", () => {
+  test("changeStageSettings refuses a mix at a destination that can't mix, with its message, leaving the plan unchanged", () => {
     const plan = planWithStages(1);
     const before = snapshot(plan);
-    assert.throws(
-      () => changeStageSettings(plan, "1", { ...defaultSettings(), sourceMix: exampleMix() }),
-      {
-        message: `The source mixes, so its technique must be "${MIXING_MODE.mixingTechnique}" (${MIXING_MODE.name}'s technique for mixing), but it's "${MIXING_MODE.technique}".`,
-      },
-    );
-    assert.throws(
-      () =>
-        changeStageSettings(plan, "1", {
-          ...defaultSettings(),
-          ...modeSettings("destination", MIXING_MODE.name, true),
-        }),
-      {
-        message: `The destination doesn't mix, so its technique must be "${MIXING_MODE.technique}" (${MIXING_MODE.name}'s technique without mixing), but it's "${MIXING_MODE.mixingTechnique}".`,
-      },
-    );
     assert.throws(
       () =>
         changeStageSettings(plan, "1", {
@@ -1551,41 +1748,54 @@ describe("transfer-designer", () => {
     assert.equal(snapshot(plan), before);
   });
 
-  test("changeStageSettings accepts matching mixing, and any mixing at an end that isn't one of the modes", () => {
-    const plan = planWithStages(1);
-    const matching = {
-      ...defaultSettings(),
-      ...modeSettings("source", MIXING_MODE.name, true),
-      sourceMix: exampleMix(),
-    };
-    assert.deepEqual(changeStageSettings(plan, "1", matching).stageList.get("1").settings, matching);
-    const customMixing = { ...defaultSettings(), sourceTechnique: "Custom", sourceMix: exampleMix() };
-    assert.doesNotThrow(() => changeStageSettings(plan, "1", customMixing));
-    const customNotMixing = { ...defaultSettings(), sourceTechnique: "OperationMix", sourceLiquidType: "Custom" };
-    assert.doesNotThrow(() => changeStageSettings(plan, "1", customNotMixing));
+  test("every source can mix with today's config/, for every pair of modes, so the source's refusal can't be reached yet", () => {
+    for (const source of modesFor("source")) {
+      for (const destination of modesFor("destination")) {
+        const settings = { ...defaultSettings(), sourceMode: source.name, destinationMode: destination.name };
+        assert.equal(canMix(settings, "source"), true, `${source.name} → ${destination.name}`);
+      }
+    }
   });
 
-  test("changeStageSettings checks the stage list's checks, then the source's mixing, then the destination's", () => {
+  test("changeStageSettings refuses a mode that isn't one for that end, the destination checked first", () => {
     const plan = planWithStages(1);
-    const bothWrong = {
-      ...defaultSettings(),
-      sourceMix: exampleMix(),
-      destinationMix: exampleMix(),
-    };
-    assert.throws(() => changeStageSettings(plan, "1", { ...bothWrong, sourceTechnique: "" }), {
-      message: /source technique/,
-    });
-    assert.throws(() => changeStageSettings(plan, "1", bothWrong), {
-      message: /^The source mixes/,
+    const sourceNames = modesFor("source").map((mode) => `"${mode.name}"`).join(", ");
+    assert.throws(() => changeStageSettings(plan, "1", { ...defaultSettings(), sourceMode: "Fastest" }), {
+      message: `"Fastest" isn't a pipetting mode for the source. The modes for the source are ${sourceNames}.`,
     });
     assert.throws(
-      () =>
-        changeStageSettings(plan, "1", {
-          ...bothWrong,
-          ...modeSettings("source", MIXING_MODE.name, true),
-        }),
-      { message: /^The destination mixes/ },
+      () => changeStageSettings(plan, "1", { ...defaultSettings(), sourceMode: "Fastest", destinationMode: "Fastest" }),
+      { message: /^"Fastest" isn't a pipetting mode for the destination\./ },
     );
+  });
+
+  test("the source mixes before a paired destination: accepted by changeStageSettings", (context) => {
+    if (PAIRED_MODE === undefined || PAIRED_MODE.pairedMixingSource === null) {
+      context.skip("config/ has no destination mode with a pairedMixingSource");
+      return;
+    }
+    const settings = {
+      ...defaultSettings(),
+      ...modeSettings("destination", PAIRED_MODE.name),
+      sourceMix: exampleMix(),
+    };
+    const changed = changeStageSettings(planWithStages(1), "1", settings);
+    assert.deepEqual(changed.stageList.get("1").settings, settings);
+    assert.equal(biomekSettings(settings).sourceTechnique, PAIRED_MODE.pairedMixingSource);
+  });
+
+  test("changeStageSettings checks the stage list's checks, then the names, then the destination's mixing", () => {
+    const plan = planWithStages(1);
+    const bad = {
+      ...defaultSettings(),
+      ...modeSettings("destination", NON_MIXING_MODE.name),
+      destinationMix: exampleMix(),
+    };
+    assert.throws(() => changeStageSettings(plan, "1", { ...bad, sourceMode: "" }), { message: /source mode/ });
+    assert.throws(() => changeStageSettings(plan, "1", { ...bad, sourceMode: "Fastest" }), {
+      message: /isn't a pipetting mode for the source/,
+    });
+    assert.throws(() => changeStageSettings(plan, "1", bad), { message: /^The destination mixes/ });
   });
 
   test("addStage after a stage that mixes gives a stage that passes the check", () => {
@@ -3440,8 +3650,8 @@ describe("transfer-designer", () => {
       ],
       [{ settings: { ...defaultSettings(), probes: [1] } }, /probes/],
       [
-        { settings: { ...defaultSettings(), sourceMix: exampleMix() } },
-        /^The source mixes, so its technique must be/,
+        { settings: { ...defaultSettings(), ...modeSettings("destination", NON_MIXING_MODE.name), destinationMix: exampleMix() } },
+        /^The destination mixes, but .+ can't mix\./,
       ],
       [
         { settings: mixStepDefaults() },
@@ -3902,7 +4112,7 @@ describe("transfer-designer", () => {
     const end = { kind: "between", index: columnBoxes(plan).length };
     const { plan: pasted, placed } = copyItems(plan, [{ kind: "randomization", id }], end);
     assert.equal(randomizationAt(pasted, placed[0].id).name, "Randomization1");
-    assert.equal(copyOf(plan, [{ kind: "randomization", id }]).version, 6);
+    assert.equal(copyOf(plan, [{ kind: "randomization", id }]).version, 8);
   });
 
   test("pasting two randomizations at once into a plan holding Randomization1 gives Randomization2 and Randomization3", () => {
@@ -4431,7 +4641,7 @@ describe("transfer-designer", () => {
   test("copying: a run randomization with three filler wells pastes with the same filler wells and one filler stage; version 1 pastes", () => {
     const { plan, id } = runFillerPlan();
     const copied = copyOf(plan, [{ kind: "randomization", id }]);
-    assert.equal(copied.version, 6);
+    assert.equal(copied.version, 8);
     const end = { kind: "between", index: columnBoxes(plan).length };
     const { plan: pasted, placed } = copyItems(plan, [{ kind: "randomization", id }], end);
     const copy = randomizationAt(pasted, placed[0].id);
@@ -4449,7 +4659,7 @@ describe("transfer-designer", () => {
   // tips: its first stage's, as every run then gave every stage. Its owned stages must all have tips
   // (none sharing).
   function copiedAsVersion(copied, version) {
-    const older = JSON.parse(JSON.stringify(copied));
+    const older = withGpV1Settings(copied);
     older.version = version;
     for (const item of older.items.filter((candidate) => candidate.kind === "randomization")) {
       item.randomization.sources = item.randomization.sources.map(({ sharesTips, ...rest }) => rest);
@@ -4622,6 +4832,91 @@ describe("transfer-designer", () => {
     ...["01", "02", "03", "04", "05", "06"].map((number) => `Stage${number}_A.csv`),
   ];
 
+  // The fields of one CSV line, split as RFC 4180 describes: a field in double quotes may hold
+  // commas, and two double quotes inside it stand for one. E.g. `0,"1,2",x` → ["0", "1,2", "x"].
+  function csvFields(line) {
+    const fields = [];
+    let field = "";
+    let quoted = false;
+    for (let index = 0; index < line.length; index += 1) {
+      const character = line[index];
+      if (quoted && character === '"' && line[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = !quoted;
+      } else if (character === "," && !quoted) {
+        fields.push(field);
+        field = "";
+      } else {
+        field += character;
+      }
+    }
+    fields.push(field);
+    return fields;
+  }
+
+  // One CSV line from its fields, quoting a field that holds a comma or a double quote, as the
+  // file writer does. E.g. ["0", "1,2", "x"] → `0,"1,2",x`.
+  function csvLine(fields) {
+    return fields
+      .map((field) => (/[",]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
+      .join(",");
+  }
+
+  // A number as the file writer writes it: rounded to 3 decimal places, without trailing zeros
+  // (file-writer.md, "How values are written"). E.g. 150 → "150", 0.1254 → "0.125".
+  function csvNumber(value) {
+    return String(Math.round(value * 1000) / 1000);
+  }
+
+  // The fixture's Stages.csv as GP_v2 names it (transfer-designer.md, section 6, "Regression
+  // fixture"; item 36): the fixture was written for GP_v1, with Operation and Medium at both ends
+  // and no speed columns. The header gains SrcAspSpeed and DestDispSpeed; a tip-change row gains two
+  // empty fields; a transfer row gets the Medium mode's technique and liquid type, read from
+  // config/, in place of Operation and Medium, and the Medium mode's speed in both new columns.
+  // Fields are found by the header's column names. Throws if a transfer row holds anything but
+  // Operation and Medium in those four fields, so a different fixture fails loudly.
+  function gpV2StagesCsv(text) {
+    const medium = PIPETTING_MODES.find((mode) => mode.name === "Medium");
+    const lines = text.split("\r\n");
+    const columns = csvFields(lines[0]);
+    // Where the column named `column` is in each line, e.g. "SrcTechnique" → 5.
+    const place = (column) => columns.indexOf(column);
+    const replaced = [
+      ["SrcTechnique", "Operation", medium.technique],
+      ["SrcLiquidType", "Medium", medium.liquidType],
+      ["DestTechnique", "Operation", medium.technique],
+      ["DestLiquidType", "Medium", medium.liquidType],
+    ];
+    return lines
+      .map((line, index) => {
+        if (index === 0) {
+          return `${line},SrcAspSpeed,DestDispSpeed`;
+        }
+        if (line === "") {
+          return line;
+        }
+        const fields = csvFields(line);
+        if (fields[place("NewTip")] === "1") {
+          return `${line},,`;
+        }
+        for (const [column, before, after] of replaced) {
+          assert.equal(fields[place(column)], before, `the fixture's Stages.csv line ${index + 1}, ${column}`);
+          fields[place(column)] = after;
+        }
+        return csvLine([...fields, csvNumber(medium.speed), csvNumber(medium.speed)]);
+      })
+      .join("\r\n");
+  }
+
+  // The text a fixture Biomek file should have now: the fixture's own, except Stages.csv, which is
+  // as GP_v2 names it (gpV2StagesCsv). E.g. expectedFixtureFile("Setup.csv").
+  function expectedFixtureFile(name) {
+    const text = fixtureFile(name);
+    return name === "Stages.csv" ? gpV2StagesCsv(text) : text;
+  }
+
   // Stages.csv's rows (CRLF line endings), each as its fields' text, without the header and the
   // empty text after the last line ending. The fields this test reads (NewTip, TipType, LoadProbes,
   // TransferFile) come before any quoted field holding a comma except LoadProbes, which is read
@@ -4640,7 +4935,7 @@ describe("transfer-designer", () => {
     const { files } = writeRunFiles(fixturePlan(), FIXTURE_TIMESTAMP);
     assert.deepEqual(files.map((file) => file.name), FIXTURE_FILE_NAMES);
     for (const file of files) {
-      assert.equal(file.text, fixtureFile(file.name), file.name);
+      assert.equal(file.text, expectedFixtureFile(file.name), file.name);
     }
   });
 
@@ -4650,7 +4945,7 @@ describe("transfer-designer", () => {
     const { files } = writeRunFiles(runRandomization(plan, "r1"), FIXTURE_TIMESTAMP);
     assert.deepEqual(files.map((file) => file.name), FIXTURE_FILE_NAMES);
     for (const file of files) {
-      assert.equal(file.text, fixtureFile(file.name), file.name);
+      assert.equal(file.text, expectedFixtureFile(file.name), file.name);
     }
   });
 
@@ -4663,7 +4958,7 @@ describe("transfer-designer", () => {
     const shared = runRandomization(setRandomization(plan, "r1", { sources }), "r1");
     const { files } = writeRunFiles(shared, FIXTURE_TIMESTAMP);
     const rows = stageRows(files.find((file) => file.name === "Stages.csv").text);
-    const before = stageRows(fixtureFile("Stages.csv"));
+    const before = stageRows(expectedFixtureFile("Stages.csv"));
     // Deep1 A1's and A2's Transfer From File files, named by their stages' places among the stages
     // with transfers.
     const withTransfers = stageOrder(shared).filter((id) => transfersIn(shared, id).length > 0);
@@ -5230,8 +5525,8 @@ describe("transfer-designer", () => {
     assert.deepEqual(groupsIn(moved, id), [3, 1]);
     assert.equal(isRandomizationOutOfDate(moved, id), false);
     const copied = copyOf(plan, [randomizationItem(id)]);
-    assert.equal(copied.version, 6);
-    assert.equal(COPIED_ITEMS_VERSION, 6);
+    assert.equal(copied.version, 8);
+    assert.equal(COPIED_ITEMS_VERSION, 8);
     assert.deepEqual(copied.items[0].randomization.sources.map((entry) => entry.sharesTips), [false, true, true, false]);
     assert.deepEqual(copied.items[0].stages.map((owned) => owned.tips), [sharingTips(), null, null, sharingTips()]);
     const { plan: pasted, placed } = pasteItems(plan, copied, between(columnBoxes(plan).length));
@@ -5256,8 +5551,8 @@ describe("transfer-designer", () => {
     assert.throws(() => pasteItems(plan, copied, between(0)), {
       message: "Can't paste: item 1 isn't a stage, tip group or randomization as the transfer designer copies them.",
     });
-    assert.throws(() => pasteItems(plan, { ...copyOf(plan, [randomizationItem(id)]), version: 7 }, between(0)), {
-      message: "Can't paste: these were copied by a newer version of the tools (version 7).",
+    assert.throws(() => pasteItems(plan, { ...copyOf(plan, [randomizationItem(id)]), version: 9 }, between(0)), {
+      message: "Can't paste: these were copied by a newer version of the tools (version 9).",
     });
   });
 
@@ -6052,7 +6347,7 @@ describe("transfer-designer", () => {
     const copied = copyOf(plan, [groupItem("3")]);
     assert.equal(snapshot(plan), before);
     assert.equal(copied.format, "biomek-tools copied items");
-    assert.equal(copied.version, 6);
+    assert.equal(copied.version, 8);
     assert.equal(COPIED_ITEMS_FORMAT, copied.format);
     assert.equal(COPIED_ITEMS_VERSION, copied.version);
     const throughJson = JSON.parse(JSON.stringify(copied));
@@ -6132,12 +6427,19 @@ describe("transfer-designer", () => {
 
   // Copied items holding one stage of `stage` (a copied stage, { name, settings, transfers }) with
   // the START tips of a new plan.
+  // The stage's settings are in GP_v1's form (gpV1Stage), as a version 1 copy held them.
   function copiedStageItems(stage) {
     return {
       format: "biomek-tools copied items",
       version: 1,
-      items: [{ kind: "stage", stage, tips: startTips(), group: 1 }],
+      items: [{ kind: "stage", stage: gpV1Stage(stage), tips: startTips(), group: 1 }],
     };
+  }
+
+  // A copied stage `stage` ({ name, settings, transfers }) with its settings in GP_v1's form
+  // (toGpV1Settings), as copies before version 7 held them.
+  function gpV1Stage(stage) {
+    return { ...stage, settings: toGpV1Settings(stage.settings) };
   }
 
   // A copied stage: "Pasted", the default settings, and one transfer from trough 1 into PLATE A1.
@@ -6162,8 +6464,8 @@ describe("transfer-designer", () => {
     ]) {
       assert.throws(() => pasteItems(plan, copied, between(0)), { message: notCopied });
     }
-    assert.throws(() => pasteItems(plan, { ...copiedStageItems(copiedStage()), version: 7 }, between(0)), {
-      message: "Can't paste: these were copied by a newer version of the tools (version 7).",
+    assert.throws(() => pasteItems(plan, { ...copiedStageItems(copiedStage()), version: 9 }, between(0)), {
+      message: "Can't paste: these were copied by a newer version of the tools (version 9).",
     });
     const second = { kind: "stage", stage: copiedStage(), tips: { tipType: FIRST_TIPS }, group: 2 };
     assert.throws(
@@ -6212,7 +6514,15 @@ describe("transfer-designer", () => {
       if (ownMessage !== null) {
         assert.equal(expected, ownMessage);
       }
-      const copied = { ...copiedStageItems(copiedStage()), items: [copiedStageItems(copiedStage()).items[0], { kind: "stage", stage, tips: startTips(), group: 2 }] };
+      // In the version written now, so each value reaches the edit that checks it as given.
+      const copied = {
+        format: COPIED_ITEMS_FORMAT,
+        version: COPIED_ITEMS_VERSION,
+        items: [
+          { kind: "stage", stage: copiedStage(), tips: startTips(), group: 1 },
+          { kind: "stage", stage, tips: startTips(), group: 2 },
+        ],
+      };
       // Messages may name the stage by its ID or place and a transfer by its position, which differ
       // in the plan pasted into, so those numbers are left out of the comparison.
       const withoutPlaces = (message) =>
@@ -6223,11 +6533,11 @@ describe("transfer-designer", () => {
       );
     }
     assert.throws(
-      () => pasteItems(plan, { ...copiedStageItems(copiedStage()), items: [{ kind: "stage", stage: copiedStage(), tips: { tipType: "BC9", probes: [1] }, group: 1 }] }, between(0)),
+      () => pasteItems(plan, { ...copiedStageItems(copiedStage()), items: [{ kind: "stage", stage: gpV1Stage(copiedStage()), tips: { tipType: "BC9", probes: [1] }, group: 1 }] }, between(0)),
       { message: `Can't paste: item 1: "BC9" isn't a tip type. Choose one of ${TIP_TYPES.map((type) => `"${type}"`).join(", ")}.` },
     );
     assert.throws(
-      () => pasteItems(plan, { ...copiedStageItems(copiedStage()), items: [{ kind: "stage", stage: copiedStage(), tips: { tipType: FIRST_TIPS, probes: [9] }, group: 1 }] }, between(0)),
+      () => pasteItems(plan, { ...copiedStageItems(copiedStage()), items: [{ kind: "stage", stage: gpV1Stage(copiedStage()), tips: { tipType: FIRST_TIPS, probes: [9] }, group: 1 }] }, between(0)),
       { message: /^Can't paste: item 1: Probe numbers must be whole numbers/ },
     );
     assert.equal(snapshot(plan), before);
@@ -7142,6 +7452,11 @@ describe("transfer-designer", () => {
     ],
     ["mixWells", (plan) => mixWells(plan, mixStepOf(plan), [plateWell("H1")]), ["operationList"]],
     ["unmixWell", (plan) => unmixWell(plan, mixStepOf(plan), plateWell("A1")), ["operationList"]],
+    [
+      "setMixStepType",
+      (plan) => setMixStepType(plan, mixStepOf(plan), MIX_STEP_TYPES.find((type) => type.name !== DEFAULT_MIX_STEP_TYPE).name),
+      ["stageList"],
+    ],
     ["renameStage", (plan) => renameStage(plan, "1", "Seeding"), ["stageList"]],
     ["changeStageSettings", (plan) => changeStageSettings(plan, "1", otherSettings()), ["stageList"]],
     ["setStageMix", (plan) => setStageMix(plan, "1", "source", exampleMix()), ["stageList"]],
@@ -8270,7 +8585,7 @@ describe("transfer-designer", () => {
     const [media] = tableStages(plan, id);
     plan = setTipType(plan, media, TIP_TYPES.at(-1));
     const copied = copyOf(plan, [{ kind: "transferTable", id }]);
-    assert.equal(copied.version, 6);
+    assert.equal(copied.version, 8);
     assert.deepEqual(copied.items[0].transferTable, { table: exampleTable(), sources: exampleDraft().sources });
     assert.deepEqual(copied.items[0].stages.map((entry) => [entry.component, entry.tips.tipType]), [
       ["Media", TIP_TYPES.at(-1)],
@@ -8291,7 +8606,7 @@ describe("transfer-designer", () => {
     const { plan: alone, placed: alonePlaced } = copyItems(plan, [stageItem(media)], between(0));
     assert.equal(transferTableOf(alone, alonePlaced[0].id), null);
     // A version 3 copy holding a transfer table item is refused with the form message.
-    assert.throws(() => pasteItems(plan, { ...copied, version: 3 }, between(0)), {
+    assert.throws(() => pasteItems(plan, { ...withGpV1Settings(copied), version: 3 }, between(0)), {
       message: "Can't paste: item 1 isn't a stage, tip group or randomization as the transfer designer copies them.",
     });
   });
@@ -8719,7 +9034,7 @@ describe("transfer-designer", () => {
   // `settings` with `end` using the mode called `name` (mixing as `mixes` says, with DEFAULT_MIX),
   // e.g. withMode(defaultSettings(), "source", "Slow").
   function withMode(settings, end, name, mixes = false) {
-    return { ...settings, ...modeSettings(end, name, mixes), [`${end}Mix`]: mixes ? { ...DEFAULT_MIX } : null };
+    return { ...settings, ...modeSettings(end, name), [`${end}Mix`]: mixes ? { ...DEFAULT_MIX } : null };
   }
 
   // sharingPlan with every source on new tips (A1, A2, A3 and the filler A4), run: { plan, id }.
@@ -8883,8 +9198,9 @@ describe("transfer-designer", () => {
       assert.equal(modeOf(end, offs.stageList.get(stage).settings), NON_MIXING_MODE.name);
     }
     const before = snapshot(mixing);
+    const firstStage = stageOrder(mixing).find((stage) => randomizationAt(mixing, id).stages.some((owned) => owned.stage === stage));
     assert.throws(() => runRandomization(mixing, id, { [`${end}Mode`]: NON_MIXING_MODE.name, [`${end}Mixes`]: true }), {
-      message: `${NON_MIXING_MODE.name} can't mix, so it can't be used at the ${end} while the ${end} mixes. Turn the ${end}'s mixing off first.`,
+      message: `Stage ${stageOrder(mixing).indexOf(firstStage) + 1}, “${mixing.stageList.get(firstStage).name}”, uses ${NON_MIXING_MODE.name} at the ${end}, which can't mix. Choose another mode for every stage, or change that stage first.`,
     });
     assert.equal(snapshot(mixing), before);
   });
@@ -8938,27 +9254,18 @@ describe("transfer-designer", () => {
     assert.equal(snapshot(plan), before);
   });
 
-  test("forAll refused: mixing on where a stage's own mode can't mix, and mixing given where a stage's end isn't one of the modes", () => {
+  test("forAll refused: mixing on where a stage's own mode can't mix", () => {
     const { plan: run, id } = runApartPlan();
     const [, a2, a3] = randomizationAt(run, id).stages.map((owned) => owned.stage);
     const end = CANT_MIX_END;
     const plan = changeStageSettings(run, a2, withMode(run.stageList.get(a2).settings, end, NON_MIXING_MODE.name));
     const before = snapshot(plan);
     assert.throws(() => runRandomization(plan, id, { [`${end}Mixes`]: true }), {
-      message: `Stage ${stageOrder(plan).indexOf(a2) + 1}, “${plan.stageList.get(a2).name}”, uses ${NON_MIXING_MODE.name} at the ${end}, which can't mix. Choose a mode for every stage, or change that stage first.`,
+      message: `Stage ${stageOrder(plan).indexOf(a2) + 1}, “${plan.stageList.get(a2).name}”, uses ${NON_MIXING_MODE.name} at the ${end}, which can't mix. Choose another mode for every stage, or change that stage first.`,
     });
-    const custom = changeStageSettings(plan, a3, {
-      ...plan.stageList.get(a3).settings,
-      sourceTechnique: "Custom_Technique",
-      sourceLiquidType: "Custom_Liquid",
-    });
-    assert.throws(() => runRandomization(custom, id, { sourceMixes: false }), {
-      message: `Stage ${stageOrder(custom).indexOf(a3) + 1}, “${custom.stageList.get(a3).name}”, doesn't use one of the modes at the source. Choose a mode for every stage, or change that stage first.`,
-    });
-    // A mode given puts it right; an end not given is kept as it is.
-    const fixed = runRandomization(custom, id, { sourceMode: DEFAULT_PIPETTING_MODE });
-    assert.equal(modeOf("source", fixed.stageList.get(a3).settings), DEFAULT_PIPETTING_MODE);
-    assert.equal(runRandomization(custom, id, { destinationMode: DEFAULT_PIPETTING_MODE }).stageList.get(a3).settings.sourceTechnique, "Custom_Technique");
+    // A mode given that can mix puts it right.
+    const fixed = runRandomization(plan, id, { [`${end}Mode`]: DEFAULT_PIPETTING_MODE, [`${end}Mixes`]: true });
+    assert.equal(modeOf(end, fixed.stageList.get(a2).settings), DEFAULT_PIPETTING_MODE);
     assert.equal(snapshot(plan), before);
   });
 
@@ -9005,15 +9312,16 @@ describe("transfer-designer", () => {
     const a1 = stageFor(run, id, "A1");
     const plan = withStageSettingsAndTips(run, a1, otherSettings(), otherTips());
     const copied = copyOf(plan, [randomizationItem(id)]);
-    assert.equal(copied.version, 6);
+    assert.equal(copied.version, 8);
     assert.deepEqual(
       FIRST_RUN_VALUES.map((property) => copied.items[0].randomization[property]),
       [null, null, null],
     );
     // A version 4 copy, holding settings and tips as written then: dropped; its stages keep theirs.
-    const version4 = JSON.parse(JSON.stringify(copied));
+    // Its settings are in GP_v1's form, as a version 4 copy held them (withGpV1Settings).
+    const version4 = withGpV1Settings(copied);
     version4.version = 4;
-    Object.assign(version4.items[0].randomization, { settings: defaultSettings(), ...sharingTips() });
+    Object.assign(version4.items[0].randomization, { settings: toGpV1Settings(defaultSettings()), ...sharingTips() });
     const { plan: pasted, placed } = pasteItems(plan, version4, between(columnBoxes(plan).length));
     const copy = randomizationAt(pasted, placed[0].id);
     assert.deepEqual(FIRST_RUN_VALUES.map((property) => copy[property]), [null, null, null]);
@@ -9034,8 +9342,8 @@ describe("transfer-designer", () => {
     assert.deepEqual(missing.items[0].randomization.settings, notRunPlan.randomizations[0].settings);
     missing.items[0].randomization.probes = null;
     assert.throws(() => pasteItems(notRunPlan, missing, between(0)), { message: formMessage });
-    assert.throws(() => pasteItems(plan, { ...copied, version: 7 }, between(0)), {
-      message: "Can't paste: these were copied by a newer version of the tools (version 7).",
+    assert.throws(() => pasteItems(plan, { ...copied, version: 9 }, between(0)), {
+      message: "Can't paste: these were copied by a newer version of the tools (version 9).",
     });
   });
 
@@ -9222,13 +9530,7 @@ describe("transfer-designer", () => {
       tipType: sharingTips().tipType,
       probeCount: sharingTips().probes.length,
     });
-    // A stage whose end isn't one of the modes; a group's tips changed with its ✎.
-    const custom = changeStageSettings(run, a1, {
-      ...run.stageList.get(a1).settings,
-      destinationTechnique: "Custom_Technique",
-      destinationLiquidType: "Custom_Liquid",
-    });
-    assert.equal(randomizationStageValues(custom, id).destinationMode, null);
+    // A group's tips changed with its ✎.
     assert.equal(randomizationStageValues(setTipType(run, a2, otherTips().tipType), id).tipType, null);
     assert.equal(randomizationStageValues(setTipProbes(run, a2, [1]), id).probeCount, null);
     // Before a run: its own values.
@@ -10658,7 +10960,7 @@ describe("transfer-designer", () => {
     const plan = mixingTestPlan();
     const good = mixDraft("sameContents", ["A1"], 4);
     const formMessage = (got) =>
-      `A mixing box's draft must be an object with exactly "way", "wells", "tipType" and "probes", but got ${got}.`;
+      `A mixing box's draft must be an object with exactly "way", "wells", "tipType" and "probes", and optionally "type", but got ${got}.`;
     const { probes, ...missing } = good;
     const cases = [
       [5, formMessage("5")],
@@ -10672,6 +10974,9 @@ describe("transfer-designer", () => {
       [{ ...good, tipType: "BC50" }, `"BC50" isn't a tip type. Choose one of ${TIP_TYPES.map((type) => `"${type}"`).join(", ")}.`],
       [{ ...good, probes: [9] }, "Probe numbers must be whole numbers from 1 to 8, but got 9."],
       [{ ...good, probes: [1, 1] }, "Probe 1 is listed more than once. List each probe once."],
+      [{ ...good, probes: [1, 1], type: "T9" }, "Probe 1 is listed more than once. List each probe once."],
+      [{ ...good, type: "T9" }, `"T9" isn't a type of mix. The types are ${MIX_STEP_TYPES.map((type) => `"${type.name}"`).join(", ")}.`],
+      [{ ...good, type: DEFAULT_MIX_STEP_TYPE, extra: 1 }, formMessage("an object")],
     ];
     for (const [draft, message] of cases) {
       assert.throws(() => mixingGroups(plan, draft, null), { message }, message);
@@ -10817,7 +11122,13 @@ describe("transfer-designer", () => {
     const plan = mixingTestPlan();
     const { plan: added, id } = addMixingBox(plan, mixDraft("sameContents", [...TEN_WELLS].reverse(), 3), "2");
     const draft = mixingBoxDraft(added, id);
-    assert.deepEqual(draft, { way: "sameContents", wells: TEN_WELLS.map(plateWell), tipType: TIP_TYPES[0], probes: probesFor(3) });
+    assert.deepEqual(draft, {
+      way: "sameContents",
+      wells: TEN_WELLS.map(plateWell),
+      tipType: TIP_TYPES[0],
+      probes: probesFor(3),
+      type: DEFAULT_MIX_STEP_TYPE,
+    });
     draft.wells.push(plateWell("H12"));
     draft.probes.push(8);
     assert.deepEqual(mixingBoxDraft(added, id).wells, TEN_WELLS.map(plateWell));
@@ -10826,6 +11137,39 @@ describe("transfer-designer", () => {
     assert.deepEqual(mixingBoxDraft(atTop.plan, atTop.id).probes, probesFor(2));
     assert.equal(mixingBoxDraft(atTop.plan, atTop.id).tipType, TIP_TYPES.at(-1));
     assert.throws(() => mixingBoxDraft(added, "m9"), { message: 'There\'s no mixing box "m9" in the plan.' });
+  });
+
+  test("types of mix in a mixing box: a T type draft makes T steps with no mixes, grouped as without it; Update with another type remakes it; the same type gives the same plan; a mix step of another type makes it out of date", (context) => {
+    if (T_TYPE === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    const plan = mixingTestPlan();
+    const standard = sameContentsBoxPlan(plan);
+    const standardSteps = mixingBoxAt(standard.plan, standard.id).stages;
+    for (const stage of standardSteps) {
+      assert.deepEqual(standard.plan.stageList.get(stage).settings, mixStepDefaults());
+    }
+    const tDraft = { ...mixDraft("sameContents", TEN_WELLS, 3), type: T_TYPE.name };
+    assert.deepEqual(mixingGroups(plan, tDraft, "2"), mixingGroups(plan, mixDraft("sameContents", TEN_WELLS, 3), "2"));
+    const typed = addMixingBox(plan, tDraft, "2");
+    for (const stage of mixingBoxAt(typed.plan, typed.id).stages) {
+      assert.deepEqual(typed.plan.stageList.get(stage).settings, { ...mixStepDefaults(), mixType: T_TYPE.name, destinationMix: null });
+    }
+    assert.equal(mixingBoxDraft(typed.plan, typed.id).type, T_TYPE.name);
+    const updated = updateMixingBox(standard.plan, standard.id, { ...mixingBoxDraft(standard.plan, standard.id), type: T_TYPE.name });
+    const newSteps = mixingBoxAt(updated, standard.id).stages;
+    assert.equal(newSteps.some((stage) => standardSteps.includes(stage)), false);
+    assert.ok(newSteps.every((stage) => mixStepType(updated, stage) === T_TYPE.name));
+    assert.equal(updateMixingBox(typed.plan, typed.id, mixingBoxDraft(typed.plan, typed.id)), typed.plan);
+    // A box one of whose mix steps has another type, set with setMixingBoxes, is out of date.
+    const [firstStep, secondStep] = mixingBoxAt(typed.plan, typed.id).stages;
+    const withoutBox = setMixingBoxes(typed.plan, []);
+    const changed = setMixStepType(withoutBox, secondStep, DEFAULT_MIX_STEP_TYPE);
+    const rebuilt = setMixingBoxes(changed, typed.plan.mixingBoxes);
+    assert.equal(mixStepType(rebuilt, firstStep), T_TYPE.name);
+    assert.equal(isMixingBoxOutOfDate(rebuilt, typed.id), true);
+    assert.equal(isMixingBoxOutOfDate(typed.plan, typed.id), false);
   });
 
   test("mixedContentsOf: each mix step's components; null when a fresh-tip batch's differ; [] for empty wells; follows a rename", () => {
@@ -11024,7 +11368,7 @@ describe("transfer-designer", () => {
     const [first, second, last] = mixingBoxAt(plan, id).stages;
     const named = `Stage 2, “Mix 1 of 3”`;
     const wellsMessage = `${named}, is part of a mixing box: change its wells in the mixing box.`;
-    const settingsMessage = `${named}, is part of a mixing box: its tips are set in the mixing box, and it mixes with the standard mix.`;
+    const settingsMessage = `${named}, is part of a mixing box: its tips and its type of mix are set in the mixing box.`;
     const together = "A mixing box's mix steps stay together, each on its own tips: add before its first mix step or after its last.";
     const sharing = "A stage added here would share the mixing box's tips. Add it with new tips, from the seam between tip groups.";
     const position = transfersIn(plan, first)[0].position;
@@ -11074,7 +11418,7 @@ describe("transfer-designer", () => {
     assert.throws(() => addMixStep(atEnd.plan, null), { message: sharing });
     // START, with its first mix step the plan's first.
     const atTop = addMixingBox(mixingTestPlan(), mixDraft("freshTip", ["A1"], 4), "1");
-    const topMessage = `Stage 1, “Mix 1 of 1”, is part of a mixing box: its tips are set in the mixing box, and it mixes with the standard mix.`;
+    const topMessage = `Stage 1, “Mix 1 of 1”, is part of a mixing box: its tips and its type of mix are set in the mixing box.`;
     assert.throws(() => setTipType(atTop.plan, START, TIP_TYPES.at(-1)), { message: topMessage });
     assert.throws(() => setTipProbes(atTop.plan, START, [1]), { message: topMessage });
   });
@@ -11328,8 +11672,8 @@ describe("transfer-designer", () => {
   test("copying a mixing box: version 6, a new box with new mix steps, on their own tips; START at the top; through JSON into another plan", () => {
     const { plan, id } = sameContentsBoxPlan();
     const copied = copyOf(plan, [{ kind: "mixingBox", id }]);
-    assert.equal(copied.version, 6);
-    assert.equal(COPIED_ITEMS_VERSION, 6);
+    assert.equal(copied.version, 8);
+    assert.equal(COPIED_ITEMS_VERSION, 8);
     assert.deepEqual(Object.keys(copied.items[0]), ["kind", "mixingBox", "stages"]);
     assert.deepEqual(copied.items[0].mixingBox, { way: "sameContents" });
     assert.deepEqual(copied.items[0].stages.map((entry) => Object.keys(entry)), [["stage", "tips"], ["stage", "tips"], ["stage", "tips"]]);
@@ -11363,7 +11707,7 @@ describe("transfer-designer", () => {
     const { plan, id } = sameContentsBoxPlan();
     const copied = copyOf(plan, [{ kind: "mixingBox", id }]);
     const formMessage = "Can't paste: item 1 isn't a stage, tip group or randomization as the transfer designer copies them.";
-    assert.throws(() => pasteItems(plan, { ...copied, version: 5 }, between(0)), { message: formMessage });
+    assert.throws(() => pasteItems(plan, { ...withGpV1Settings(copied), version: 5 }, between(0)), { message: formMessage });
     // Changes to a fresh copy, and what each is refused with.
     const cases = [
       [(item) => { item.mixingBox.way = "byRow"; }, 'Can\'t paste: item 1: The way to mix must be one of "freshTip", "sameContents", but got "byRow".'],
@@ -11419,5 +11763,299 @@ describe("transfer-designer", () => {
     assert.equal(snapshot(plan), before);
     assert.equal(JSON.stringify(draft), draftBefore);
     assert.ok(Object.isFrozen(plan.mixingBoxes) && Object.isFrozen(plan.mixingBoxes[0].stages));
+  });
+
+  // --- Copied items version 8 (2026-12-28, option C, item 36) ---
+
+  // The stage list's five settings, in its order (stage-list.md).
+  const FIVE_SETTINGS = ["sourceMode", "destinationMode", "mixType", "sourceMix", "destinationMix"];
+
+  // Settings in GP_v1's six-setting form, with `source` and `destination` each a GP_v1 technique and
+  // liquid type pair, [technique, liquidType], no mixes unless given in `mixes`.
+  // e.g. gpV1Settings(["Operation", "Slow"], ["NonContact", "Medium"]).
+  function gpV1Settings(source, destination, mixes = {}) {
+    return {
+      sourceTechnique: source[0],
+      sourceLiquidType: source[1],
+      destinationTechnique: destination[0],
+      destinationLiquidType: destination[1],
+      sourceMix: null,
+      destinationMix: null,
+      ...mixes,
+    };
+  }
+
+  // Every stage's settings in copied items `copied`, in order, as copiedSettingsOf in the module
+  // finds them (a randomization's own settings included).
+  function copiedSettings(copied) {
+    return copied.items.flatMap((item) => {
+      if (item.kind === "stage") {
+        return [item.stage.settings];
+      }
+      if (item.kind === "tipGroup") {
+        return item.stages.map((stage) => stage.settings);
+      }
+      const own = item.kind === "randomization" ? [item.randomization.settings] : [];
+      return [...own, ...item.stages.map((owned) => owned.stage.settings)];
+    });
+  }
+
+  // Copied items of mixingBoxTestPlan's every kind of item: a stage, a tip group, a run
+  // randomization, a transfer table and a mixing box, { plan, copied }.
+  function everyKindCopied() {
+    const plan = mixingBoxTestPlan();
+    const items = [
+      st(plan, "S01"),
+      tg(plan, "S03"),
+      rz(plan),
+      tt(plan),
+      { kind: "mixingBox", id: plan.mixingBoxes[0].id },
+    ];
+    return { plan, copied: copyOf(plan, items) };
+  }
+
+  test("copied items version 8: version 6 (GP_v1's names) and version 7 (the eight settings) copies of every kind of item paste with every stage's settings in the five-setting form", () => {
+    const { plan, copied } = everyKindCopied();
+    const end = between(columnBoxes(plan).length);
+    const fromNow = pasteItems(plan, copied, end);
+    const expected = copiedSettings(copyOf(fromNow.plan, fromNow.placed));
+    assert.deepEqual(expected, copiedSettings(copied));
+    const version6 = { ...withGpV1Settings(copied), version: 6 };
+    assert.ok(copiedSettings(version6).every((settings) => settings === null || !Object.hasOwn(settings, "sourceMode")));
+    const fromVersion6 = pasteItems(plan, version6, end);
+    assert.deepEqual(copiedSettings(copyOf(fromVersion6.plan, fromVersion6.placed)), expected);
+    // Version 7 as the 2026-12-15 build wrote it: each mode's own technique, Non-Contact's former name.
+    const version7 = { ...withGpV2Settings(copied), version: 7 };
+    assert.ok(copiedSettings(version7).every((settings) => settings === null || Object.hasOwn(settings, "sourceAspirateSpeed")));
+    const fromVersion7 = pasteItems(plan, version7, end);
+    assert.deepEqual(copiedSettings(copyOf(fromVersion7.plan, fromVersion7.placed)), expected);
+  });
+
+  test("copied items version 8: a version 7 copy with Non-Contact's former technique (as the 2026-12-15 build wrote it) pastes as Non-Contact", (context) => {
+    const [former, current] = Object.entries(FORMER_NAMES.FORMER_TECHNIQUES)[0] ?? [];
+    const destination = PIPETTING_MODES.find((mode) => mode.technique === current);
+    if (destination === undefined) {
+      context.skip("no former technique of a destination mode in config/former-names.js");
+      return;
+    }
+    const source = modesFor("source")[0];
+    const settings = {
+      sourceTechnique: source.technique,
+      sourceLiquidType: source.liquidType,
+      sourceAspirateSpeed: source.speed,
+      destinationTechnique: former,
+      destinationLiquidType: destination.liquidType,
+      destinationDispenseSpeed: destination.speed,
+      sourceMix: null,
+      destinationMix: null,
+    };
+    const copied = { format: COPIED_ITEMS_FORMAT, version: 7, items: [{ kind: "stage", stage: copiedStage({ settings }), tips: startTips(), group: 1 }] };
+    const { plan, placed } = pasteItems(planWithStages(1), copied, between(0));
+    assert.deepEqual(plan.stageList.get(placed[0].id).settings, {
+      sourceMode: source.name,
+      destinationMode: destination.name,
+      mixType: null,
+      sourceMix: null,
+      destinationMix: null,
+    });
+  });
+
+  test("copied items version 8: a version 6 stage whose settings hold an extra probes is refused with the stage list's message naming probes", () => {
+    const copied = { ...copiedStageItems(copiedStage()), version: 6 };
+    copied.items[0].stage.settings = { ...copied.items[0].stage.settings, probes: [1] };
+    assert.throws(() => pasteItems(planWithStages(1), copied, between(0)), {
+      message: /^Can't paste: item 1: A stage's settings can only have .+, but also got "probes"\.$/,
+    });
+  });
+
+  test("copied items version 8: copyOf writes version 8, every stage's settings and a not-yet-run randomization's in the five-setting form", () => {
+    const { plan, id } = fillerPlan();
+    const copied = copyOf(plan, [{ kind: "randomization", id }, { kind: "stage", id: "1" }]);
+    assert.equal(copied.version, COPIED_ITEMS_VERSION);
+    assert.equal(COPIED_ITEMS_VERSION, 8);
+    for (const settings of copiedSettings(copied)) {
+      assert.deepEqual(Object.keys(settings), FIVE_SETTINGS);
+    }
+  });
+
+  test("copied items version 8: a version 6 stage with OperationMix and Slow (mixing) at the source and NonContact and Medium at the destination pastes with GP_V1_NAMES' modes, its mixes and transfers kept", () => {
+    const settings = gpV1Settings(["OperationMix", "Slow"], ["NonContact", "Medium"], { sourceMix: exampleMix() });
+    const stage = { ...copiedStage(), settings };
+    const copied = { format: COPIED_ITEMS_FORMAT, version: 6, items: [{ kind: "stage", stage, tips: startTips(), group: 1 }] };
+    const { plan, placed } = pasteItems(planWithStages(1), copied, between(0));
+    const pasted = plan.stageList.get(placed[0].id);
+    // The mode GP_V1_NAMES says the pair `technique` with `liquidType` stands for.
+    const modeFor = (technique, liquidType) =>
+      FORMER_NAMES.GP_V1_NAMES.find((pair) => pair.technique === technique && pair.liquidType === liquidType).mode;
+    assert.deepEqual(pasted.settings, {
+      sourceMode: modeFor("OperationMix", "Slow"),
+      destinationMode: modeFor("NonContact", "Medium"),
+      mixType: null,
+      sourceMix: exampleMix(),
+      destinationMix: null,
+    });
+    assert.deepEqual(transfersIn(plan, placed[0].id).map(({ source, destination, volume }) => ({ source, destination, volume })), stage.transfers);
+  });
+
+  test("copied items version 8: a version 6 mix step (MixOnly2 and Medium at both ends) pastes as a mix step of GP_V1_NAMES' type, its destination mix kept", () => {
+    const { plan: withMixStep, id } = addMixStep(planWithStages(1), null);
+    const mixed = mixWells(withMixStep, id, [plateWell("A1")]);
+    const copied = { ...withGpV1Settings(copyOf(mixed, [{ kind: "stage", id }])), version: 6 };
+    assert.equal(copied.items[0].stage.settings.sourceTechnique, "MixOnly2");
+    const { plan, placed } = pasteItems(mixed, copied, between(0));
+    assert.equal(isMixStep(plan, placed[0].id), true);
+    const gpV1Type = FORMER_NAMES.GP_V1_NAMES.find((pair) => Object.hasOwn(pair, "mixType")).mixType;
+    assert.equal(mixStepType(plan, placed[0].id), gpV1Type);
+    assert.deepEqual(plan.stageList.get(placed[0].id).settings.destinationMix, CONFIGURED_DEFAULT_MIX);
+  });
+
+  test("copied items version 8: a version 7 copy of a T type mix step with a destination mix (as #161's build wrote it) pastes with both mixes null", (context) => {
+    if (T_TYPE === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    const { plan: withMixStep, id } = addMixStep(planWithStages(1), null);
+    const mixed = mixWells(withMixStep, id, [plateWell("A1")]);
+    const copied = { ...withGpV2Settings(copyOf(mixed, [{ kind: "stage", id }])), version: 7 };
+    Object.assign(copied.items[0].stage.settings, { sourceTechnique: T_TYPE.technique, destinationTechnique: T_TYPE.technique });
+    assert.notEqual(copied.items[0].stage.settings.destinationMix, null);
+    const { plan, placed } = pasteItems(mixed, copied, between(0));
+    assert.deepEqual(plan.stageList.get(placed[0].id).settings, {
+      sourceMode: null,
+      destinationMode: null,
+      mixType: T_TYPE.name,
+      sourceMix: null,
+      destinationMix: null,
+    });
+  });
+
+  test("copied items version 8: a version 5 copy of a randomization not yet run, with Operation and Fast at both ends, pastes with sourceMode and destinationMode Fast", () => {
+    const { plan: unrun, id } = fillerPlan();
+    const fast = { ...defaultSettings(), ...modeSettings("source", "Fast"), ...modeSettings("destination", "Fast") };
+    const plan = setRandomization(unrun, id, { settings: fast });
+    const copied = { ...withGpV1Settings(copyOf(plan, [{ kind: "randomization", id }])), version: 5 };
+    assert.deepEqual(
+      [copied.items[0].randomization.settings.sourceTechnique, copied.items[0].randomization.settings.sourceLiquidType],
+      ["Operation", "Fast"],
+    );
+    const { plan: pasted, placed } = pasteItems(plan, copied, between(columnBoxes(plan).length));
+    assert.deepEqual(randomizationAt(pasted, placed[0].id).settings, fast);
+  });
+
+  test("copied items version 8: a version 6 copy whose stage's settings hold sourceAspirateSpeed, or whose randomization's hold destinationDispenseSpeed, is refused with the form message", () => {
+    const formMessage = "Can't paste: item 1 isn't a stage, tip group or randomization as the transfer designer copies them.";
+    const plan = planWithStages(1);
+    const before = snapshot(plan);
+    const withSpeed = { ...toGpV1Settings(defaultSettings()), sourceAspirateSpeed: 150 };
+    const stageCopy = { format: COPIED_ITEMS_FORMAT, version: 6, items: [{ kind: "stage", stage: copiedStage({ settings: withSpeed }), tips: startTips(), group: 1 }] };
+    assert.throws(() => pasteItems(plan, stageCopy, between(0)), { message: formMessage });
+    const { plan: unrun, id } = fillerPlan();
+    const randomizationCopy = { ...withGpV1Settings(copyOf(unrun, [{ kind: "randomization", id }])), version: 6 };
+    randomizationCopy.items[0].randomization.settings.destinationDispenseSpeed = 150;
+    assert.throws(() => pasteItems(unrun, randomizationCopy, between(0)), { message: formMessage });
+    assert.equal(snapshot(plan), before);
+  });
+
+  test("copied items version 8: a version 7 stage matching no mode, and a version 7 randomization whose own settings match nothing, are refused with old-settings' message, changing nothing", () => {
+    const plan = planWithStages(1);
+    const before = snapshot(plan);
+    const largest = Math.max(...modesFor("source").map((mode) => mode.speed));
+    const settings = { ...toGpV2Settings(defaultSettings()), sourceAspirateSpeed: largest + 1 };
+    const copied = { format: COPIED_ITEMS_FORMAT, version: 7, items: [{ kind: "stage", stage: copiedStage({ settings }), tips: startTips(), group: 1 }] };
+    assert.throws(() => pasteItems(plan, copied, between(0)), {
+      message: /^Can't paste: item 1: stage 1: The source's settings from an older version/,
+    });
+    assert.equal(snapshot(plan), before);
+    const { plan: unrun, id } = fillerPlan();
+    const randomizationCopy = { ...withGpV2Settings(copyOf(unrun, [{ kind: "randomization", id }])), version: 7 };
+    randomizationCopy.items[0].randomization.settings.sourceAspirateSpeed = largest + 1;
+    assert.throws(() => pasteItems(unrun, randomizationCopy, between(0)), {
+      message: /^Can't paste: item 1: the randomization's settings: The source's settings from an older version/,
+    });
+  });
+
+  test("copied items version 8: a version 8 stage with the eight settings of version 7 is refused with the stage list's missing message", () => {
+    const copied = { format: COPIED_ITEMS_FORMAT, version: 8, items: [{ kind: "stage", stage: copiedStage({ settings: toGpV2Settings(defaultSettings()) }), tips: startTips(), group: 1 }] };
+    assert.throws(() => pasteItems(planWithStages(1), copied, between(0)), {
+      message: /^Can't paste: item 1: A stage's settings need .+, but are missing "sourceMode", "destinationMode", "mixType"\.$/,
+    });
+  });
+
+  // --- Types of mix (2026-12-28, decision 7d) ---
+
+  test("mixStepType of a new mix step is DEFAULT_MIX_STEP_TYPE; setMixStepType to a T type gives no mixes, back gives DEFAULT_MIX, between T types both stay null, its own type the same plan", (context) => {
+    if (T_TYPE === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    const added = addMixStep(planWithStages(1), null);
+    const { id } = added;
+    const plan = withMixStepMix(added.plan, id, { share: 50, times: 2, speed: 100 });
+    assert.equal(mixStepType(plan, id), DEFAULT_MIX_STEP_TYPE);
+    const typed = setMixStepType(plan, id, T_TYPE.name);
+    assert.deepEqual(typed.stageList.get(id).settings, { ...mixStepDefaults(), mixType: T_TYPE.name, destinationMix: null });
+    const back = setMixStepType(typed, id, DEFAULT_MIX_STEP_TYPE);
+    assert.deepEqual(back.stageList.get(id).settings, mixStepDefaults());
+    const otherT = MIX_STEP_TYPES.find((type) => !type.usesMix && type.name !== T_TYPE.name);
+    if (otherT !== undefined) {
+      assert.deepEqual(setMixStepType(typed, id, otherT.name).stageList.get(id).settings.destinationMix, null);
+    }
+    assert.equal(setMixStepType(typed, id, T_TYPE.name), typed);
+    assert.equal(setMixStepType(plan, id, DEFAULT_MIX_STEP_TYPE), plan);
+  });
+
+  test("setMixStepType refuses a transfer stage, \"9\", a mixing box's mix step, \"T9\" and null, each leaving the plan unchanged", () => {
+    const named = renameStage(planWithStages(1), "1", "Drugs");
+    const { plan, id } = addMixStep(named, null);
+    const before = snapshot(plan);
+    assert.throws(() => setMixStepType(plan, "1", DEFAULT_MIX_STEP_TYPE), {
+      message: "Stage 1, “Drugs”, isn't a mix step, so it can't mix wells.",
+    });
+    assert.throws(() => setMixStepType(plan, "9", DEFAULT_MIX_STEP_TYPE), { message: 'There\'s no stage "9" in the plan.' });
+    const types = MIX_STEP_TYPES.map((type) => `"${type.name}"`).join(", ");
+    assert.throws(() => setMixStepType(plan, id, "T9"), { message: `"T9" isn't a type of mix. The types are ${types}.` });
+    assert.throws(() => setMixStepType(plan, id, null), { message: `null isn't a type of mix. The types are ${types}.` });
+    assert.equal(snapshot(plan), before);
+    const boxed = mixingBoxTestPlan();
+    const boxStage = boxed.mixingBoxes[0].stages[0];
+    assert.throws(() => setMixStepType(boxed, boxStage, DEFAULT_MIX_STEP_TYPE), {
+      message: /is part of a mixing box: its tips and its type of mix are set in the mixing box\.$/,
+    });
+  });
+
+  test("mixStepType refuses a transfer stage and \"9\" with mixWells' messages", () => {
+    const plan = renameStage(planWithStages(1), "1", "Drugs");
+    assert.throws(() => mixStepType(plan, "1"), { message: "Stage 1, “Drugs”, isn't a mix step, so it can't mix wells." });
+    assert.throws(() => mixStepType(plan, "9"), { message: 'There\'s no stage "9" in the plan.' });
+  });
+
+  test("a T type mix step on a well holding less than a Standard step's smallest mix has no mix problem; the same step as Standard has one", (context) => {
+    if (T_TYPE === undefined) {
+      context.skip("config/ has no type of mix without a mix");
+      return;
+    }
+    // A mix takes its share of all a well holds, dead volume included, so a well too small for a
+    // Standard mix holds less than its labware's dead volume (its placeholder transfer is then a
+    // contents problem too, for every type).
+    const volume = MIN_MIX_VOLUME / 2 / (CONFIGURED_DEFAULT_MIX.share / 100);
+    const base = addToWells(planWithContents(), [plateWell("H12")], "Media", volume);
+    const added = addMixStep(base, null);
+    const standard = mixWells(added.plan, added.id, [plateWell("H12")]);
+    assert.ok(stagesWithMixProblem(standard).has(added.id));
+    const tStep = setMixStepType(standard, added.id, T_TYPE.name);
+    assert.equal(stagesWithMixProblem(tStep).has(added.id), false);
+    assert.ok(stagesWithMixProblem(setMixStepType(tStep, added.id, DEFAULT_MIX_STEP_TYPE)).has(added.id));
+  });
+
+  test("empty wells, every type: a mix step of each type mixing an empty well is a contents problem; one mixing MIX_STEP_VOLUME above its dead volume isn't", () => {
+    for (const type of MIX_STEP_TYPES) {
+      const base = addToWells(planWithContents(), [plateWell("H11")], "Media", deadVolumeOf(PLATE) + MIX_STEP_VOLUME);
+      const added = addMixStep(base, null);
+      const mixed = mixWells(added.plan, added.id, [plateWell("H12"), plateWell("H11")]);
+      const typed = setMixStepType(mixed, added.id, type.name);
+      assert.ok(stagesWithContentsProblem(typed).has(added.id), type.name);
+      const full = setMixStepType(mixWells(added.plan, added.id, [plateWell("H11")]), added.id, type.name);
+      assert.equal(stagesWithContentsProblem(full).has(added.id), false, type.name);
+    }
   });
 });

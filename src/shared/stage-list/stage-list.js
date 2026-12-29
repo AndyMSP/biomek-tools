@@ -7,7 +7,10 @@
 // Settings are checked for form only, not against config/. Tips and probes aren't stage settings:
 // tip changes are the plan's own entries, between stages, and each chooses its probes (ADR 0007,
 // "Tip changes"). Each stage also holds how it mixes at each end, or null if it doesn't (ADR 0007,
-// "Mixing"); this module checks a mix's form only, not whether the technique can mix.
+// "Mixing"); this module checks a mix's form only, not whether the end can mix. Since 2026-12-28
+// (option C; ADR 0026) a stage stores the user's choices, not Biomek values: a pipetting mode's name
+// at each end (a transfer stage) or a type of mix (a mix step), and its mixes. The technique,
+// liquid type and speed each end uses are worked out from config/ when needed (biomek-settings).
 // Specification: stage-list.md.
 
 import { describeValue } from "../error-messages/error-messages.js";
@@ -19,21 +22,13 @@ import {
   checkName,
 } from "../input-checks/input-checks.js";
 
-// The six settings every stage has, in the order of the settings table (stage-list.md, section 3),
+// The five settings every stage has, in the order of the settings table (stage-list.md, section 3),
 // which is also the order they're checked in.
-const SETTING_NAMES = [
-  "sourceTechnique",
-  "sourceLiquidType",
-  "destinationTechnique",
-  "destinationLiquidType",
-  "sourceMix",
-  "destinationMix",
-];
+const SETTING_NAMES = ["sourceMode", "destinationMode", "mixType", "sourceMix", "destinationMix"];
 
 // The settings as the error messages list them. Kept in one place so the three messages that use it
 // can't drift apart.
-const SETTING_NAMES_TEXT =
-  "sourceTechnique, sourceLiquidType, destinationTechnique, destinationLiquidType, sourceMix and destinationMix";
+const SETTING_NAMES_TEXT = "sourceMode, destinationMode, mixType, sourceMix and destinationMix";
 
 // The three properties every mix has, in the order they're checked in (stage-list.md, section 5).
 const MIX_PROPERTY_NAMES = ["share", "times", "speed"];
@@ -73,7 +68,7 @@ export class StageList {
   }
 
   // Returns a new list in which a copy of `settings` replaces all of stage `id`'s settings; its ID
-  // and name are unchanged, e.g. stages = stages.changeSettings("1", { …, sourceLiquidType: "Medium" }).
+  // and name are unchanged, e.g. stages = stages.changeSettings("1", { …, sourceMode: "Fast" }).
   changeSettings(id, settings) {
     const position = this.#positionOf(id);
     checkSettings(settings);
@@ -140,13 +135,13 @@ export class StageList {
 
 // --- Helpers used only inside this module ---
 
-// Throws if `settings` isn't an object with exactly the six settings: four names and two mixes, e.g.
-// { sourceTechnique: "Aspirate_Slow", sourceLiquidType: "Cells",
-//   destinationTechnique: "Dispense_Clean", destinationLiquidType: "Cells",
+// Throws if `settings` isn't an object with exactly the five settings: two mode names (or null),
+// a type of mix (or null) and two mixes, combined as a transfer stage or a mix step has them, e.g.
+// { sourceMode: "Slow", destinationMode: "Non-Contact", mixType: null,
 //   sourceMix: { share: 90, times: 3, speed: 400 }, destinationMix: null }.
 // The checks run in the order of the spec's error table, and the first problem found is reported.
-// Settings still giving `probes`, as every stage did before 2026-10-30, are refused as an extra
-// setting: probes belong to tip changes now (stage-list.md, section 3).
+// Settings in any earlier form (Biomek names, speeds, probes) are refused as missing the new
+// settings, or as extra settings (stage-list.md, section 5).
 function checkSettings(settings) {
   if (!isObject(settings)) {
     throw new Error(
@@ -165,12 +160,48 @@ function checkSettings(settings) {
       `A stage's settings can only have ${SETTING_NAMES_TEXT}, but also got ${listNames(extras)}.`,
     );
   }
-  checkName(settings.sourceTechnique, "source technique");
-  checkName(settings.sourceLiquidType, "source liquid type");
-  checkName(settings.destinationTechnique, "destination technique");
-  checkName(settings.destinationLiquidType, "destination liquid type");
+  checkNameOrNull(settings.sourceMode, "source mode");
+  checkNameOrNull(settings.destinationMode, "destination mode");
+  checkNameOrNull(settings.mixType, "type of mix");
+  checkCombination(settings);
   checkMix(settings.sourceMix, "source mix");
   checkMix(settings.destinationMix, "destination mix");
+}
+
+// Throws checkName's messages unless `value` is null or a name, e.g.
+// checkNameOrNull(" Slow", "source mode") throws "The source mode " Slow" has spaces at the start or
+// end. Remove them."
+function checkNameOrNull(value, subject) {
+  if (value !== null) {
+    checkName(value, subject);
+  }
+}
+
+// Throws unless the three names are combined as one of the two kinds of stage: a transfer stage
+// (both modes, no type of mix) or a mix step (no modes, a type of mix). Checked in the spec's order:
+// a mode at one end only, then both modes with a type, then nothing at all (stage-list.md,
+// section 5). e.g. { sourceMode: "Slow", destinationMode: null, mixType: null } throws the one-end
+// message.
+function checkCombination(settings) {
+  const hasSourceMode = settings.sourceMode !== null;
+  const hasDestinationMode = settings.destinationMode !== null;
+  if (hasSourceMode !== hasDestinationMode) {
+    const which = hasSourceMode
+      ? "a source mode and no destination mode"
+      : "a destination mode and no source mode";
+    throw new Error(
+      `A stage has a mode at both ends (a transfer stage) or at neither (a mix step), but this one has ${which}.`,
+    );
+  }
+  if (hasSourceMode && settings.mixType !== null) {
+    throw new Error(
+      `A transfer stage has no type of mix, but mixType is ${describeValue(settings.mixType)}. ` +
+        "Set mixType to null, or set both modes to null for a mix step.",
+    );
+  }
+  if (!hasSourceMode && settings.mixType === null) {
+    throw new Error("A stage without modes is a mix step, so it needs a type of mix, but mixType is null.");
+  }
 }
 
 // Throws if `mix` isn't null (no mixing) or an object with exactly share, times and speed, each in
@@ -221,13 +252,12 @@ function checkMix(mix, subject) {
 
 // Returns a frozen copy of valid `settings`. Copying means changing the object given to add() later
 // doesn't change the list; freezing (Object.freeze) means changing what get() returns throws a
-// TypeError. Only the six settings are copied, by name, and each mix is copied too.
+// TypeError. Only the five settings are copied, by name, and each mix is copied too.
 function copySettings(settings) {
   return Object.freeze({
-    sourceTechnique: settings.sourceTechnique,
-    sourceLiquidType: settings.sourceLiquidType,
-    destinationTechnique: settings.destinationTechnique,
-    destinationLiquidType: settings.destinationLiquidType,
+    sourceMode: settings.sourceMode,
+    destinationMode: settings.destinationMode,
+    mixType: settings.mixType,
     sourceMix: copyMix(settings.sourceMix),
     destinationMix: copyMix(settings.destinationMix),
   });

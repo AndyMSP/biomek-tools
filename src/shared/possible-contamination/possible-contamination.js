@@ -11,7 +11,7 @@
 // the transfer designer's checks.
 // Specification: possible-contamination.md.
 
-import { PIPETTING_MODES } from "../../../config/pipetting-modes.js";
+import { destinationTouchesLiquid } from "../biomek-settings/biomek-settings.js";
 import { describeValue } from "../error-messages/error-messages.js";
 import { checkName } from "../input-checks/input-checks.js";
 import { replay } from "../contents-tracking/contents-tracking.js";
@@ -180,30 +180,16 @@ function touchedWells(stage) {
 }
 
 // The wells of a stage that pass traces on to its tips: every source (a tip draws from inside its
-// liquid), and every destination unless the stage's dispense doesn't touch the liquid.
+// liquid), and every destination unless the stage's dispense doesn't touch the liquid
+// (biomek-settings' destinationTouchesLiquid: false only for a destination mode that doesn't touch
+// the liquid, not mixing; a mix step's wells, of any type, always count as touched, and the speed
+// plays no part).
 function wellsPassingOn(plan, stage) {
   const sources = stage.transfers.map((transfer) => transfer.source);
-  if (!dispenseTouchesLiquid(plan.stageList.get(stage.id).settings)) {
+  if (!destinationTouchesLiquid(plan.stageList.get(stage.id).settings)) {
     return sources;
   }
   return [...sources, ...stage.transfers.map((transfer) => transfer.destination)];
-}
-
-// False only if a stage's destination technique and liquid type are both those of a pipetting mode
-// usable at the destination (its plain technique, not its mixing one) whose touchesLiquid is false.
-// Anything else counts as touching, so the module errs towards showing a trace: a destination that
-// mixes, a mix step (MIX_STEP_MODE's technique is no mode's), and settings no mode has. Matched here
-// from PIPETTING_MODES, since a shared module doesn't import the transfer designer's modeOf.
-// e.g. Non-Contact's settings at the destination → false; Medium's → true.
-function dispenseTouchesLiquid(settings) {
-  const nonContact = PIPETTING_MODES.find(
-    (mode) =>
-      mode.ends.includes("destination") &&
-      !mode.touchesLiquid &&
-      mode.technique === settings.destinationTechnique &&
-      mode.liquidType === settings.destinationLiquidType,
-  );
-  return nonContact === undefined;
 }
 
 // What `well` passes on to a tip: every component it holds at the stage's start (`atStart`) or end
