@@ -78,9 +78,12 @@ entry:
 
 `copied` is the copied items for that one item, as `copyOf` writes them (a mixing box's are copied
 items version 6 or later, version 6 being the first to hold mixing boxes: `transfer-designer.md`,
-"Moving and copying"; `copyOf` writes version 7 since 2026-12-15, roadmap item 36). Entries kept
-from before 2026-12-15 hold version 6 copies, which still paste: `pasteItems` translates GP_v1's
-names in versions 1 to 6. A
+"Moving and copying"; `copyOf` writes version 8 since 2026-12-28, roadmap item 36, option C, and
+wrote version 7 from 2026-12-15). Entries kept from before 2026-12-28 hold version 6 or 7 copies,
+which still paste: `pasteItems` translates their settings with `old-settings` (`old-settings.md`;
+GP_v1's names in versions 1 to 6, the 2026-12-15 Biomek values in version 7), and an entry whose
+stage matches no mode is refused on paste with its message, as any copy is; the entry stays in the
+trash. Nothing in this module changes. A
 mixing box's entry has `stageCount` its mix steps and `transferCount` their mixed wells, as for a
 mix step. Copied items don't hold a
 randomization's name (`transfer-designer.md`, "Moving and copying"), so `name` keeps it, to give it
