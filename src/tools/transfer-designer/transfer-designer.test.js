@@ -19,7 +19,11 @@ import {
   MIX_STEP_MODE,
   MIX_STEP_VOLUME,
   MIX_VOLUME_TOLERANCE,
+  MIX_STEP_TYPES,
+  MIX_STEP_LIQUID_TYPE,
+  DEFAULT_MIX_STEP_TYPE,
 } from "../../../config/mixing.js";
+import * as FORMER_NAMES from "../../../config/former-names.js";
 import { checkName } from "../../shared/input-checks/input-checks.js";
 import { describeValue } from "../../shared/error-messages/error-messages.js";
 import { tipGroups as sharedTipGroups } from "../../shared/tip-groups/tip-groups.js";
@@ -468,16 +472,68 @@ function withCellsIn(plan, well, volume) {
   return addToWells(withSuspension, [well], "Media", volume * 0.9);
 }
 
+// Every current technique: each mode's technique, mixing technique and pairs, and each type of mix's
+// technique, e.g. Set { "Transfer_Submerged_v1", …, "Mix_Only_v1", "T1", … }.
+function currentTechniques() {
+  return new Set(
+    [
+      ...PIPETTING_MODES.flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+        mode.pairedSource,
+        mode.pairedMixingSource,
+      ]),
+      ...MIX_STEP_TYPES.map((type) => type.technique),
+    ].filter((name) => name !== null),
+  );
+}
+
+// The current pipetting modes' names, e.g. Set { "Slow", "Medium", "Fast", "Non-Contact" }.
+function currentModeNames() {
+  return new Set(PIPETTING_MODES.map((mode) => mode.name));
+}
+
+// The current types of mix's names, e.g. Set { "Standard", "T1", … }.
+function currentTypeNames() {
+  return new Set(MIX_STEP_TYPES.map((type) => type.name));
+}
+
+// The problems of a former-names map (config/former-names.js): each key and value must be a valid
+// name, each value one of `current`, and no key one of `current` (a former name still in use would be
+// ambiguous). Gives a list of problems, [] for none, e.g. ({ Slow: "Slow" }, modes) → ['key "Slow" is
+// a current name'].
+function formerNamesProblems(map, current) {
+  const problems = [];
+  for (const [key, value] of Object.entries(map)) {
+    for (const name of [key, value]) {
+      try {
+        checkName(name, "name");
+      } catch (error) {
+        problems.push(error.message);
+      }
+    }
+    if (!current.has(value)) {
+      problems.push(`value ${describeValue(value)} isn't a current name`);
+    }
+    if (current.has(key)) {
+      problems.push(`key ${describeValue(key)} is a current name`);
+    }
+  }
+  return problems;
+}
+
 describe("transfer-designer", () => {
   // --- Configuration: config/pipetting-modes.js ---
 
-  test("each pipetting mode has exactly name, technique, mixingTechnique, liquidType, speed, ends and touchesLiquid", () => {
+  test("each pipetting mode has exactly name, technique, mixingTechnique, pairedSource, pairedMixingSource, liquidType, speed, ends and touchesLiquid", () => {
     for (const mode of PIPETTING_MODES) {
       assert.deepEqual(Object.keys(mode).sort(), [
         "ends",
         "liquidType",
         "mixingTechnique",
         "name",
+        "pairedMixingSource",
+        "pairedSource",
         "speed",
         "technique",
         "touchesLiquid",
@@ -537,15 +593,21 @@ describe("transfer-designer", () => {
     }
   });
 
-  test("the lab's modes (GP_v2): Slow, Medium and Fast use Transfer_Submerged_v1 and mix with Transfer_Submerged_Mix_v1; Non-Contact uses Transfer_Above_v1 and can't mix; all use Fluids", () => {
+  test("the lab's modes (GP_v2): Slow, Medium and Fast use Transfer_Submerged_v1 and mix with Transfer_Submerged_Mix_v1; Non-Contact uses Transfer_Above_v2, can't mix, and pairs the source with Transfer_Above_v2 or Temp_Transfer_Above_Mix_v2; all use Fluids", () => {
     // The mode called `name`, e.g. "Medium" → its entry in config/.
     const modeNamed = (name) => PIPETTING_MODES.find((mode) => mode.name === name);
     for (const name of ["Slow", "Medium", "Fast"]) {
       assert.equal(modeNamed(name).technique, "Transfer_Submerged_v1", name);
       assert.equal(modeNamed(name).mixingTechnique, "Transfer_Submerged_Mix_v1", name);
     }
-    assert.equal(modeNamed("Non-Contact").technique, "Transfer_Above_v1");
+    assert.equal(modeNamed("Non-Contact").technique, "Transfer_Above_v2");
     assert.equal(modeNamed("Non-Contact").mixingTechnique, null);
+    assert.equal(modeNamed("Non-Contact").pairedSource, "Transfer_Above_v2");
+    assert.equal(modeNamed("Non-Contact").pairedMixingSource, "Temp_Transfer_Above_Mix_v2");
+    for (const name of ["Slow", "Medium", "Fast"]) {
+      assert.equal(modeNamed(name).pairedSource, null, name);
+      assert.equal(modeNamed(name).pairedMixingSource, null, name);
+    }
     for (const mode of PIPETTING_MODES) {
       assert.equal(mode.liquidType, "Fluids", mode.name);
     }
@@ -602,6 +664,29 @@ describe("transfer-designer", () => {
     assert.ok(mode.ends.includes("source") && mode.ends.includes("destination"));
   });
 
+  test("the pairs: pairedSource and pairedMixingSource are valid names or null, only on destination-only modes, a mixing pair only with a pair, and neither a source mode's technique", () => {
+    const sourceTechniques = new Set(
+      PIPETTING_MODES.filter((mode) => mode.ends.includes("source")).flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+      ]),
+    );
+    for (const mode of PIPETTING_MODES) {
+      for (const pair of [mode.pairedSource, mode.pairedMixingSource]) {
+        if (pair !== null) {
+          assert.doesNotThrow(() => checkName(pair, "technique"), mode.name);
+          assert.ok(!sourceTechniques.has(pair), `${mode.name}: ${pair}`);
+        }
+      }
+      if (mode.pairedSource !== null) {
+        assert.deepEqual(mode.ends, ["destination"], mode.name);
+      }
+      if (mode.pairedMixingSource !== null) {
+        assert.notEqual(mode.pairedSource, null, mode.name);
+      }
+    }
+  });
+
   // --- Configuration: config/tip-types.js ---
 
   test("TIP_TYPES is a non-empty list of valid names, none repeated", () => {
@@ -654,6 +739,103 @@ describe("transfer-designer", () => {
 
   test("config/mixing.js: MIX_STEP_VOLUME is a number above 0", () => {
     assert.ok(Number.isFinite(MIX_STEP_VOLUME) && MIX_STEP_VOLUME > 0);
+  });
+
+  test("config/mixing.js: MIX_STEP_TYPES is a non-empty list of { name, technique, usesMix }, names and techniques valid and unique, usesMix a boolean", () => {
+    assert.ok(Array.isArray(MIX_STEP_TYPES) && MIX_STEP_TYPES.length > 0);
+    for (const type of MIX_STEP_TYPES) {
+      assert.deepEqual(Object.keys(type).sort(), ["name", "technique", "usesMix"]);
+      assert.doesNotThrow(() => checkName(type.name, "type of mix"));
+      assert.doesNotThrow(() => checkName(type.technique, "technique"));
+      assert.equal(typeof type.usesMix, "boolean", type.name);
+    }
+    const names = MIX_STEP_TYPES.map((type) => type.name);
+    const techniques = MIX_STEP_TYPES.map((type) => type.technique);
+    assert.equal(new Set(names).size, names.length);
+    assert.equal(new Set(techniques).size, techniques.length);
+  });
+
+  test("config/mixing.js: no type's technique is any mode's technique, mixing technique or pair", () => {
+    const modeTechniques = new Set(
+      PIPETTING_MODES.flatMap((mode) => [
+        mode.technique,
+        mode.mixingTechnique,
+        mode.pairedSource,
+        mode.pairedMixingSource,
+      ]),
+    );
+    for (const type of MIX_STEP_TYPES) {
+      assert.ok(!modeTechniques.has(type.technique), type.name);
+    }
+  });
+
+  test("config/mixing.js: MIX_STEP_LIQUID_TYPE follows Biomek's rule, and DEFAULT_MIX_STEP_TYPE is a type that takes a mix", () => {
+    assert.doesNotThrow(() => checkName(MIX_STEP_LIQUID_TYPE, "liquid type"));
+    assert.match(MIX_STEP_LIQUID_TYPE, /^[A-Za-z][A-Za-z0-9_]*$/);
+    const type = MIX_STEP_TYPES.find((candidate) => candidate.name === DEFAULT_MIX_STEP_TYPE);
+    assert.ok(type !== undefined);
+    assert.equal(type.usesMix, true);
+  });
+
+  // --- Configuration: config/former-names.js ---
+
+  test("config/former-names.js: GP_V1_NAMES holds exactly GP_v1's eight pairs, each standing for what the table says, and is frozen", () => {
+    assert.deepEqual(
+      FORMER_NAMES.GP_V1_NAMES.map((pair) => ({ ...pair })),
+      [
+        { technique: "Operation", liquidType: "Slow", mode: "Slow", mixes: false },
+        { technique: "Operation", liquidType: "Medium", mode: "Medium", mixes: false },
+        { technique: "Operation", liquidType: "Fast", mode: "Fast", mixes: false },
+        { technique: "OperationMix", liquidType: "Slow", mode: "Slow", mixes: true },
+        { technique: "OperationMix", liquidType: "Medium", mode: "Medium", mixes: true },
+        { technique: "OperationMix", liquidType: "Fast", mode: "Fast", mixes: true },
+        { technique: "NonContact", liquidType: "Medium", mode: "Non-Contact", mixes: false },
+        { technique: "MixOnly2", liquidType: "Medium", mixType: "Standard" },
+      ],
+    );
+    assert.ok(Object.isFrozen(FORMER_NAMES.GP_V1_NAMES));
+    assert.ok(FORMER_NAMES.GP_V1_NAMES.every((pair) => Object.isFrozen(pair)));
+  });
+
+  test("config/former-names.js: every mode or type GP_V1_NAMES stands for is current, or a former name", () => {
+    const modeNames = new Set(PIPETTING_MODES.map((mode) => mode.name));
+    const typeNames = new Set(MIX_STEP_TYPES.map((type) => type.name));
+    for (const pair of FORMER_NAMES.GP_V1_NAMES) {
+      if (Object.hasOwn(pair, "mixType")) {
+        assert.ok(typeNames.has(pair.mixType) || Object.hasOwn(FORMER_NAMES.FORMER_MIX_TYPE_NAMES, pair.mixType));
+      } else {
+        assert.ok(modeNames.has(pair.mode) || Object.hasOwn(FORMER_NAMES.FORMER_MODE_NAMES, pair.mode));
+      }
+    }
+  });
+
+  test("config/former-names.js: the three maps' values are current names, and no key is a current name", () => {
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_TECHNIQUES, currentTechniques()), []);
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_MODE_NAMES, currentModeNames()), []);
+    assert.deepEqual(formerNamesProblems(FORMER_NAMES.FORMER_MIX_TYPE_NAMES, currentTypeNames()), []);
+  });
+
+  test("config/former-names.js: the check of the maps works on small maps built here", () => {
+    const modeName = PIPETTING_MODES[0].name;
+    const typeName = MIX_STEP_TYPES[0].name;
+    assert.deepEqual(formerNamesProblems({ Old_name: modeName }, currentModeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ [modeName]: modeName }, currentModeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ Old_name: "Not_a_mode" }, currentModeNames()), []);
+    assert.deepEqual(formerNamesProblems({ Old_type: typeName }, currentTypeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ [typeName]: typeName }, currentTypeNames()), []);
+    assert.notDeepEqual(formerNamesProblems({ " Old": modeName }, currentModeNames()), []);
+  });
+
+  test("the names Biomek must find: no current technique (of a mode, a pair or a type) or liquid type is one of GP_V1_NAMES', or a key of FORMER_TECHNIQUES", () => {
+    const gpV1Techniques = new Set(FORMER_NAMES.GP_V1_NAMES.map((pair) => pair.technique));
+    const gpV1LiquidTypes = new Set(FORMER_NAMES.GP_V1_NAMES.map((pair) => pair.liquidType));
+    for (const technique of currentTechniques()) {
+      assert.ok(!gpV1Techniques.has(technique), technique);
+      assert.ok(!Object.hasOwn(FORMER_NAMES.FORMER_TECHNIQUES, technique), technique);
+    }
+    for (const liquidType of [...PIPETTING_MODES.map((mode) => mode.liquidType), MIX_STEP_LIQUID_TYPE]) {
+      assert.ok(!gpV1LiquidTypes.has(liquidType), liquidType);
+    }
   });
 
   // --- Plans and modes ---
