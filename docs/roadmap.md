@@ -1491,6 +1491,15 @@ added on 2026-10-28 (Andy).
        former names replaced by current ones, so a rename is a config change only: the new name
        in `pipetting-modes.js` or `mixing.js`, the old one added to `former-names.js`. This
        answers the open question below about `_v1` names once a `_v2` exists: translated.
+    7a. **The pairing, done properly** (Andy, 2026-12-28): a stage **stores** the technique that's
+       written (a Non-Contact stage holds `Transfer_Above_v2`, or its mixing partner, at the
+       source), so the file writer only copies. The designer fills in the pair when a mode or mix
+       is set, and its settings check refuses a stage that doesn't match. **Pairs only on
+       destination modes:** a destination's pair replaces the source mode's own technique, keeping
+       the source's speed and liquid type; a mixing source with a pair that has no mixing technique
+       is refused as the mix is set. Config's check refuses a pair on any mode usable at the source
+       (not supported; no mode needs it, and two demands would need a conflict rule nobody can
+       write yet).
     7. **All Biomek names are to be reviewed when Andy is back at the Biomek** (after 2027-01-02),
        including `Temp_Transfer_Above_Mix_v2` and T1 to T5, which don't follow the naming rules of
        2026-12-15 yet. Until then the specifications use today's names.
