@@ -1518,6 +1518,11 @@ added on 2026-10-28 (Andy).
        replacing former names; mix steps by their technique (`Mix_Only_v1` → Standard, `T3` →
        T3); an end matching nothing is refused, naming the stage. The function holds no names: its
        tables come from `config/former-names.js` and the modes in config.
+    7e. **Hands-off workflow for the rest of this topic** (Andy, 2026-12-28). Choice made for Andy
+       (listed in the PR): the new shape of a plan file is **format version 16** (copied items
+       **version 8**), not a change to the unreleased version 15, so files written by #160's and
+       #161's builds stay recognisable as version 15 and are translated (7c) rather than told
+       apart by their shape.
     7d. **Mix types** (Andy, 2026-12-28): Standard or T1 to T5, chosen in a mix step's box or in
        the mixing wizard (a mixing box gives its type to all its mix steps), as in build 828; the
        types and their techniques are listed in `config/mixing.js`, and a mix step stores its
