@@ -3,7 +3,7 @@
 Where the project is headed. This is a plan, not a specification: nothing here is built until it has
 a specification (`name.md`) and Andy has approved it. Decisions are recorded as ADRs in `docs/adr/`.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-28
 
 ## Where things stand
 - The randomizer is released as **v0.1.0** (GitHub Releases; see `CHANGELOG.md`). Version numbers
@@ -599,7 +599,19 @@ Last updated: 2026-11-30
   setting in a damaged old file is still refused, and a mode that can't mix is never translated to
   mixing; the specifications and the build each reviewed by a separate agent, and checked in
   headless Chrome (an old plan opens with its modes; the walk-throughs pass). Still to check by
-  Andy, then a simulation run on GP_v2.
+  Andy, then a simulation run on GP_v2. **Specified (Draft, 2026-12-28, option C; hands-off
+  workflow; ADR 0026 rewritten, Proposed)**: stages store each end's mode by name, or a mix step's
+  type of mix (`stage-list.md`); a new shared module, `biomek-settings`, works out each end's
+  technique, liquid type and speed from `config/`, the Non-Contact pairing included
+  (`biomek-settings.md`); modes by name, the mixing rule ("an end may mix only if it can"), types of
+  mix (Standard, T1 to T5; a T type has no mixes), a mixing box's type, copied items version 8 and
+  the config files, `config/former-names.js` new (`transfer-designer.md`); a new module translating
+  older builds' settings on the way in (`old-settings.md`); plan files version 16, versions 1 to 15
+  translated (`plan-file.md`); the six columns from `biomekSettings`, a T row's mix columns empty
+  (`file-writer.md`); contact read from the mode (`possible-contamination.md`); the trash's copied
+  items (`trash.md`); the page's Type of mix menus (`transfer-designer-page.md`); `biomek.md`
+  (Transfer_Above_v2, Temp_Transfer_Above_Mix_v2, T1 to T5, from #161); ADR 0007 note; glossary
+  "Pipetting mode" and "Type of mix". To be built by a new build agent from these specifications.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36

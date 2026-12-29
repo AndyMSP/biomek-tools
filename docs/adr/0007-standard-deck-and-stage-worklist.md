@@ -105,7 +105,9 @@ specification.
 ### Stages and substages
 A **stage** (`docs/glossary.md`) is a group of operations that can run in any order and share one
 set of settings: the technique, liquid type and speed at the sources and at the destinations (the
-speeds since 2026-12-15, ADR 0026), and its mixes. (Its probes
+speeds since 2026-12-15, ADR 0026), and its mixes. *(Since 2026-12-28, ADR 0026: a stage stores
+each end's pipetting mode by name, or a mix step's type of mix, and the technique, liquid type and
+speed each row gets are worked out from `config/`; the rows are the same.)* (Its probes
 are its tip change's, below.) The file writer splits each stage into **substages**: the stage's
 transfers that share one source labware type and one destination labware type. Each substage is one transfer
 row, with the stage's settings. A stage's substages are consecutive rows, in any order among
@@ -167,8 +169,13 @@ How the tool decides the mix columns:
   `Transfer_Submerged_v1` and `Transfer_Submerged_Mix_v1` in GP_v2), or none if
   the mode can't mix there (Non-Contact). Switching mixing on or off at an end switches that end's
   stored technique in the same edit, so the stored technique is always the one Biomek gets.
+  *(Since 2026-12-28, ADR 0026: no technique is stored; the row's technique is worked out from the
+  end's mode and whether it mixes, and an end may mix only if its mode, or a destination's pair,
+  has a technique for mixing.)*
 - **A mix step** uses its own mode, from `config/` (MixOnly2 at both ends; `Mix_Only_v1` in GP_v2),
-  and its `destinationMix`, since that technique mixes at the dispense end. Each of its wells is a transfer from the well into
+  and its `destinationMix`, since that technique mixes at the dispense end. *(Since 2026-12-28: a
+  mix step has a type of mix, Standard (`Mix_Only_v1`, as here) or T1 to T5, techniques that mix
+  as set in Biomek, whose rows leave the mix columns empty; ADR 0026.)* Each of its wells is a transfer from the well into
   itself of a placeholder volume (`MIX_STEP_VOLUME` in `config/`; Andy, 2026-10-30), since a row
   needs a transfer to mix at;
   whether that volume matters is to be checked at the Biomek.
@@ -228,3 +235,8 @@ How the tool decides the mix columns:
 - **2026-12-15 (Andy):** the method's Biomek project became GP_v2, with the lab's techniques
   renamed and taking their speeds from the stage worklist: two columns added, `SrcAspSpeed` and
   `DestDispSpeed`, and a stage's settings gain the two speeds (ADR 0026).
+- **2026-12-28 (Andy):** a stage stores its choices, not Biomek values: each end's pipetting mode
+  by name, or a mix step's type of mix (Standard or T1 to T5); the technique, liquid type and speed
+  of each row are worked out from `config/`, including Non-Contact's pairing (`Transfer_Above_v2` at
+  both ends, or `Temp_Transfer_Above_Mix_v2` at a mixing source). The stage worklist's columns don't
+  change; a T type's row leaves the mix columns empty (ADR 0026, rewritten).
