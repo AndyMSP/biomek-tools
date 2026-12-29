@@ -22,7 +22,7 @@ import {
   MIX_STEP_LIQUID_TYPE,
   DEFAULT_MIX_STEP_TYPE,
 } from "../../../config/mixing.js";
-import { biomekSettings } from "../biomek-settings/biomek-settings.js";
+import { biomekSettings, canMix } from "../biomek-settings/biomek-settings.js";
 import { PIPETTING_MODES, DEFAULT_PIPETTING_MODE } from "../../../config/pipetting-modes.js";
 import { labwareNames, gridOf, capacityOf, deadVolumeOf } from "../deck/deck.js";
 import {
@@ -561,6 +561,8 @@ describe("file-writer", () => {
   });
 
   test("techniques, liquid types and speeds come from biomekSettings, for every pair of modes, with and without each end's mix", () => {
+    const ENDS = ["source", "destination"];
+    let compared = 0;
     const base = withTransfersIn(planWithStages(1), ["1"]);
     const mix = exampleMix();
     for (const source of PIPETTING_MODES.filter((mode) => mode.ends.includes("source"))) {
@@ -574,12 +576,12 @@ describe("file-writer", () => {
               sourceMix,
               destinationMix,
             };
-            let plan;
-            try {
-              plan = changeStageSettings(base, "1", settings);
-            } catch {
-              continue; // an end that can't mix: the designer refuses it
+            // A combination where a mixing end can't mix is refused by the designer: skip only that.
+            if (ENDS.some((end) => settings[`${end}Mix`] !== null && !canMix(settings, end))) {
+              continue;
             }
+            const plan = changeStageSettings(base, "1", settings);
+            compared += 1;
             const values = biomekSettings(settings);
             const [, row] = rowsOf(fileNamed(write(plan), "Stages.csv"));
             assert.deepEqual(
@@ -597,6 +599,7 @@ describe("file-writer", () => {
         }
       }
     }
+    assert.ok(compared > 0, "no combination of modes was compared");
   });
 
   test("a paired destination: the source writes the pair (its mixing pair when it mixes) with its own mode's speed, the destination its own technique", (context) => {

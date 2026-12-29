@@ -255,6 +255,7 @@ describe("old-settings", () => {
 
   test('"gpV2": two types\' techniques, or a type\'s with a mode\'s, match no type', () => {
     const [first, second] = MIX_STEP_TYPES;
+    // One end's old values for a mix step of `type`.
     const end = (type) => ({ technique: type.technique, liquidType: MIX_STEP_LIQUID_TYPE, speed: null });
     assert.throws(() => toCurrentSettings(gpV2Settings(end(first), end(second)), "gpV2"), {
       message: `The settings from an older version use "${first.technique}" at the source and "${second.technique}" at the destination, which match no type of mix: a mix step uses one type at both ends.`,

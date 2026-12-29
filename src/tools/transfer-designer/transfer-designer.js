@@ -6708,6 +6708,7 @@ function withSettingsForAll(plan, id, forAll) {
 // it, that end's mixing turns off. An end that mixes keeps its own mix, else gets DEFAULT_MIX.
 // Throws, naming the stage, the destination first, when mixing is turned on at an end that can't mix.
 function settingsForAll(plan, stage, settings, forAll) {
+  // True if `forAll` gives `property`, e.g. "sourceMode".
   const given = (property) => Object.hasOwn(forAll, property);
   if (!ENDS.some((end) => given(`${end}Mode`) || given(`${end}Mixes`))) {
     return null;
