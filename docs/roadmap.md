@@ -584,6 +584,10 @@ Last updated: 2026-12-28
   dragged back out): specified after `main` was merged into the branch, and built (#155).
 - **Decided: stage numbers in file names will have four digits** (Andy, 2026-11-30; item 35,
   below). Not yet specified.
+- **GP_v2 option C built (#160, 2026-12-28, build 852)**, hands-off: specifications (reviewed by a
+  separate agent), build from the specifications only, code reviewed by a separate agent, checked in
+  headless Chrome. For the same plans, every Biomek file matches build 828's except T rows' mix
+  columns, now empty (decision 7d). Waiting on Andy's test, then the GP_v2 simulation run.
 - **Decided: GP_v2 names and speeds** (Andy, 2026-12-15; item 36, below): the designer writes the
   GP_v2 project's renamed techniques, Fluids, and two speed columns; old plans are translated on
   opening. **Specified** (Draft, 2026-12-15, hands-off workflow; ADR 0026, Proposed): two speeds in
