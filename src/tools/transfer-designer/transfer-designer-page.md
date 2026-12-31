@@ -290,7 +290,7 @@
 
 > **Draft changes (2026-12-31, receiving a plan from another app, roadmap item 39; ADR 0028; sections
 > 2, 4, 5, 12, 14, 15, 16 and 17):** opened by another app with a mark in its address, the page
-> waits for that app's plan and opens it, asking before it replaces one, or if it doesn't know the app. Opened any other way,
+> waits for that app's plan and opens it, asking before it replaces one. Opened any other way,
 > nothing changes. Written in the hands-off workflow, so the choices made for Andy are listed in its
 > pull request. They become Final once built and tested by Andy.
 
@@ -665,11 +665,8 @@ browser copy brought back and drawn.
      replaces it for good.`, with the buttons, and what they do, as below. **Cancel** leaves the stored
      copy as it is, its message then being `<name> from <sender> wasn't opened.` (note).
      This case is decided before the two that compare plans (the plan already here, and an empty plan).
-   - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): from a
-     known sender (`isKnown`), the plan is opened, as below, without asking. From any other, the page
-     asks: heading `Open this plan?`, text `<name> was sent from an address this page doesn't know.`, then the
-     unknown sender's paragraph (below). Buttons `Cancel`, focused, and `Open` in the place and look of
-     `Replace`, doing what it does. Cancel's message: `<name> from <sender> wasn't opened.` (note).
+   - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): the plan
+     is opened, as below, without asking.
    - **Otherwise the page asks**, in the same dialog: heading `Replace the plan you have open?`, text
      `This browser has a plan open, <experiment name>. Opening <name> from <sender> replaces it.`
      (without a name: `This browser has a plan open, with no experiment name. Opening …`), and a second
@@ -678,10 +675,9 @@ browser copy brought back and drawn.
      **Replace** opens the plan. **Cancel** closes the dialog; message `Kept the plan you had. <name>
      from <sender> wasn't opened.` (note).
 
-   **An unknown sender's paragraph.** In every question above, when the sender isn't known, one more
-   paragraph comes last, so any website that opens the page can't slip a plan in unnoticed: `It came from
-   <sender>. Open it only if you just sent it from there.`, with `<sender>` in bold. This is the address the
-   browser gives, not one the message claims.
+   **Who sent it always shows** (Andy, 2026-12-31): `<sender>`, in every message and question above, is a
+   known app's name, or for any other app the address the browser gives, e.g. `Opened Passage 12 from
+   https://passager.example.org.` An app the page doesn't know gets no question of its own.
 
    **Opening it** replaces the plan shown exactly as Open does: one undoable edit, its last stage open,
    the labware it uses out, its first component picked, the browser copy stored. Message `Opened
@@ -3694,13 +3690,11 @@ checks:
 - while waiting (a stand-in that sends nothing): the dialog, a typed digit and Ctrl+Z doing nothing
   behind it, `Stop waiting` and Escape each giving the no-plan message, and, once, the message after
   `PLAN_WAIT_MS`; a plan sent after that is ignored;
-- a stand-in at an unknown origin, into an empty designer: the question, with its address as the browser
-  gives it even when the message claims another `sender`; `Cancel` leaves the plan empty; `Open` opens it;
-  over another plan and over an unreadable browser copy: those questions with the unknown sender's
-  paragraph; over the same plan: no question;
-- a stand-in with no address (a page in a sandboxed iframe, whose opened tab isn't sandboxed): the
-  question says `a page with no address`;
-- from a known origin, no question has the unknown sender's paragraph;
+- a stand-in at an unknown origin: into an empty designer, opened without asking, the message giving its
+  address as the browser gives it even when the message claims another `sender`; over another plan,
+  the usual question, with its address;
+- a stand-in with no address (a page in a sandboxed iframe, whose opened tab isn't sandboxed): opened,
+  the message saying `a page with no address`;
 - a good plan from another window than the opener, at the known origin (an iframe in the stand-in,
   whose own script posts to the tab the stand-in opened): ignored, and the opener's plan accepted after it;
 - over a browser copy that can't be read (put in storage before the page opens): its question; `Cancel`,

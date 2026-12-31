@@ -43,8 +43,7 @@ function openInDesigner(name, planText) {
 - Don't open the tab with `noopener` or `noreferrer`, or from a page served with the header
   `Cross-Origin-Opener-Policy: same-origin`: they cut the connection between the tabs.
 - The app may be at any address (Andy, 2026-12-31). One listed in `config/plan-senders.js`, exactly, is
-  called by its name; for any other the caller learns the address, to ask the user
-  (`transfer-designer-page.md`, section 5). `http://127.0.0.1:3000` isn't `http://localhost:3000`.
+  called by its name in the page's messages, any other by its address. `http://127.0.0.1:3000` isn't `http://localhost:3000`.
 
 ## 3. Interface
 | Export | What it is |
@@ -60,9 +59,8 @@ function openInDesigner(name, planText) {
 known senders (`PLAN_SENDERS`' form). It returns:
 - `null`, if `data` isn't an object, or its `type` isn't `PLAN_TYPE`: the message isn't for it. Browser
   extensions and developer tools send messages of their own, so this isn't an error;
-- otherwise `{ sender, isKnown, name, text }`, after the checks of section 4. If a known sender has
-  exactly that `origin`, `isKnown` is `true` and `sender` its `name`. Otherwise `isKnown` is `false` and
-  `sender` is the origin itself, e.g. `https://passager.example.org`, or `a page with no address` for
+- otherwise `{ sender, name, text }`, after the checks of section 4. If a known sender has exactly that
+  `origin`, `sender` is its `name`. Otherwise `sender` is the origin itself, e.g. `https://passager.example.org`, or `a page with no address` for
   the origin `"null"`, which is what browsers give for a page opened from a file and some embedded
   pages. Only the browser's word is used for who sent it: other properties of `data`, such as a
   sender's name, are ignored.
@@ -72,7 +70,7 @@ window sent the message, so the caller checks that itself.
 
 ### Configuration
 `config/plan-senders.js` (data only, ADR 0009) exports:
-- `PLAN_SENDERS`: the apps known by name, whose plans open without a question about who sent them, each `{ name, origin }`:
+- `PLAN_SENDERS`: the apps known by name, each `{ name, origin }`:
   `{ name: "Passager", origin: "http://localhost:3000" }` (Andy, 2026-12-31).
 - `PLAN_WAIT_MS` (`10000`): how long, in milliseconds, the page waits for a plan. Claude's choice: a
   local app answers in well under a second, and 10 seconds allows for a slow computer.
@@ -92,15 +90,14 @@ problem, in this order:
 In `plan-handover.test.js`, inside `describe("plan-handover", …)`:
 - the three constants' exact values, since another app relies on them;
 - `readyMessage()` and `planMessage(…)`: exactly the objects above;
-- a `planMessage` read back from each known sender's origin gives its `sender`, `name` and `text`, and
-  `isKnown` `true`;
-- read from an unknown origin, `isKnown` is `false` and `sender` the origin: another site; a known origin
+- a `planMessage` read back from each known sender's origin gives its `sender`, `name` and `text`;
+- read from an unknown origin, `sender` is the origin: another site; a known origin
   with another port, `https` for `http`, or a `/` at the end; any origin with an empty list; and
   `"null"`, giving `a page with no address`;
 - a real plan's `planToText` handed over and opened with `planFromText` gives the same `planToText`;
 - `null`, from a known and an unknown origin, for: data that's `null`, `undefined`, text, a number or a list; no `type`; and
   `READY_TYPE`;
-- extra properties are ignored, `sender` and `isKnown` in the data among them;
+- extra properties are ignored, a `sender` in the data among them;
 - each error of section 4, from both functions, and a bad `name` reported before a bad `text`, from
   a known and an unknown origin;
 - `config/plan-senders.js`: at least one sender; each `name` passes `checkName`; each `origin` equals

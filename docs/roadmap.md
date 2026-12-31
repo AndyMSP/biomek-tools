@@ -1613,8 +1613,8 @@ added on 2026-10-28 (Andy).
 39. **Receiving a plan from another app** (Andy, 2026-12-31; hands-off workflow): a button in Andy's
     Passager app opens the Transfer Designer in a new tab with a passage's plan loaded. Andy chose
     handing it over window to window, not inside the link, so the plan stays out of the browser's history
-    (ADR 0028). The app may be at any address (Andy, 2026-12-31); the Transfer Designer asks before opening a
-    plan from one it doesn't know, and before replacing a plan. Passager's button is made in
+    (ADR 0028). The app may be at any address (Andy, 2026-12-31); the Transfer Designer shows where a
+    plan came from, and asks before replacing one. Passager's button is made in
     Passager, once this is on `main`, and Andy then tests the two together. It changes no Biomek file,
     record or plan file.
 
