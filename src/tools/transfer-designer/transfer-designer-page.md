@@ -281,6 +281,13 @@
 > types' aspirate volumes not yet known (roadmap, "Technical debt"). They become Final once built
 > and tested by Andy.
 
+> **Draft changes (2026-12-31, the run's folder in a logic module, roadmap item 37; sections 5, 14
+> and 16):** what the page did itself to put a run's folder together (which files go in `Records`,
+> the plan file's name there, and refusing a plan with an out-of-date part) moves to
+> `run-folder.md`, so the page has no rules about plans, as section 1 says, and other tools can use
+> it. Nothing visible changes, nor any file written. Written in the hands-off workflow, so the
+> choices made for Andy are listed in its pull request. They become Final once built and tested by Andy.
+
 ## 1. Purpose
 The transfer designer's page: the screen where people plan an experiment's liquid handling. This
 specification covers the three page files:
@@ -445,34 +452,25 @@ labware's label (section 6):
 - **Escape** closes the box without saving.
 
 **Biomek files** (solid blue, first) opens a small box under it, like Reset's: **Write the Biomek
-files?** It works out the run's files at once, with `writeRunFiles(plan, now)` (`file-writer.md`),
-`now` being the moment the box opens, and shows what Write files will save:
+files?** It works out the run's folder at once, with `runFolder(plan, now, savedBy)`
+(`run-folder.md`; 2026-12-31), `now` being the moment the box opens and `savedBy` the page's own
+(below), and shows what Write files will save:
 - If the files can be written: `This saves`, the zip's name on a line of its own in monospace
   (`<folder name>.zip`, e.g. `2026-10-28_172600_Exp36.zip`), then `holding the folder <folder name>,
   with Setup.csv, Stages.csv and 3 Transfer From File files, and a Records folder with the labware
   sheet and the plan.` (the count from the files; `Records` is `RECORDS_FOLDER`), or, with run
   randomizations, `… with the labware sheet, the plan and 2 well maps.` (`1 well map`; the count
-  from `wellMaps`, `well-maps.md`; 2026-11-08), with `Cancel` and `Write files`
-  (solid blue), focused on Write files. The labware sheet is made at the same moment, with
-  `labwareSheet(plan, folderName, now)` (`labware-sheet.md`), the plan file with
-  `planToText(plan, savedBy)` (as Save makes it, below; 2026-11-08), and the well maps with
-  `wellMaps(plan)`, after the out-of-date check below, so the box never offers files it can't
-  write; if it throws, its message is shown as the writer's are, in red, with Write files disabled.
-- If the plan is refused, `writeRunFiles`'s message instead (for example `Name the experiment first:
+  is `records.length` less the labware sheet and the plan file; 2026-11-08), with `Cancel` and
+  `Write files` (solid blue), focused on Write files. Everything is worked out as the box opens, so
+  the box never offers files it can't write.
+- If the plan is refused, `runFolder`'s message instead (for example `Name the experiment first:
   the files' folder is named after it.`, or an overdraw), in red, with Write files disabled and
-  Cancel focused. The page shows the writer's messages unchanged, with no wording of its own, so
+  Cancel focused. The page shows these messages unchanged, with no wording of its own, so
   they never name a part of the page that may later change (Andy, 2026-10-28).
-- Before asking the file writer, if a randomization is out of date (`isRandomizationOutOfDate`; the
-  file writer never reads randomizations, so the page checks), the first in the column's order is
-  named instead, in red, with Write files disabled: `A randomization (at stage 1, “Drug”) is out of
-  date: open it and press Update.` (its first stage, as messages name stages; Andy, 2026-11-02).
-  Transfer tables likewise (2026-11-05; `isTransferTableOutOfDate`): the first randomization or
-  transfer table out of date, in column order, is named: `A transfer table (at stage 3, “Media”) is
-  out of date: open it and press Update.` Mixing boxes likewise (2026-11-11;
-  `isMixingBoxOutOfDate`): `A mixing box (at stage 7, “Mix 1 of 3”) is out of date: open it and
-  press Update.` (its first mix step). There's still **one message**: the first randomization,
-  transfer table or mixing box out of date **in column order** (`columnBoxes`), whichever kind it
-  is, so a mixing box above an out-of-date randomization is the one named.
+- A plan with a randomization (Andy, 2026-11-02), transfer table (2026-11-05) or mixing box
+  (2026-11-11) that's out of date is refused in the same way, before anything else, with one message
+  naming the first in the column's order, e.g. `A randomization (at stage 1, “Drug”) is out of date:
+  open it and press Update.` (`run-folder.md`, section 5).
 
 **Save as** (Andy, 2026-11-10; ADR 0023): when the files can be written, the box shows a choice
 under its text, headed `Save as`, with two options, one per line, each a radio button, its name and
@@ -503,24 +501,15 @@ The time is fixed when the box opens, so the name it shows is the name Write fil
 
 **Write files** saves the run as the Save as choice says: as a folder (below, "Writing the run as a
 folder"), or, with Zip file chosen, and always when built as the tutorial (section 17), as a zip.
-With Zip file it builds one zip with `zipFiles` (`zip.md`): each of the file writer's files under the
-folder, as `<folder name>/<file name>`, then the labware sheet in the `Records` folder, as
-`<folder name>/<RECORDS_FOLDER>/<name>`, the name being the one `labwareSheet` gives
-(`LABWARE_SHEET_FILE_NAME`, `config/records.js`; e.g.
-`2026-11-08_134118_Exp36-feeding/Records/Labware sheet.pdf`), then the plan file there (below),
-then each well map there, under the
-name `wellMaps` gives, in its order (e.g. `…/Records/HySoy_dose well map.csv`), all dated with the
-same moment. The
+With Zip file it builds one zip with `zipFiles` (`zip.md`) from `runFolder`'s `entries`, unchanged and
+in their order (`run-folder.md`, section 3): the Biomek's files under the folder, then the labware
+sheet, the plan file and each well map in its `Records` folder, all dated with the same moment. The
 Biomek's own files are exactly as before (ADR 0020).
 
 **The plan file in the Records folder** (Andy, 2026-11-08): exactly the text Save would write for
-the plan the box worked out its files from, `planToText(plan, savedBy)` with the page's own
+the plan the box worked out its files from, since the page gives `runFolder` its own
 `savedBy` (below), so Open can reopen any past run straight from its run folder and the user
-needn't keep the plan file separately. Its name is the folder name followed by `PLAN_FILE_SUFFIX`
-(`config/records.js`), e.g. `2026-11-08_134118_Exp36/Records/2026-11-08_134118_Exp36 plan.json`,
-so a copy taken out of the folder still says which run it was. It comes after the labware sheet and
-before the well maps: the run's fixed files first, then the list that varies with the plan. Its
-name can't match the labware sheet's or a well map's, as those end differently. Writing the files
+needn't keep the plan file separately. Writing the files
 doesn't count as Save: the browser copy and Save are unchanged. Where the browser can ask where to save
 (Edge and Chrome can), it asks, suggesting `<folder name>.zip`; message `Saved <file name>. Unzip it
 into <BASE_FOLDER>, then point the method's setup worklist at <BASE_FOLDER><folder name>\Setup.csv.`
@@ -529,9 +518,8 @@ box stays open. Otherwise, or if the browser refuses, the zip goes to the downlo
 <file name>, in your downloads.` and the same instructions. The box then closes.
 
 **Writing the run as a folder** (Andy, 2026-11-10; ADR 0023). The run's entries, the list of
-`{ name, text }` the zip is built from (the file writer's files, then the Records folder's files,
-in the order above), are worked out once and given either to `zipFiles` or to `writeIntoFolder`
-(`folder-writer.md`), so the folder holds byte for byte what unzipping the zip gives. Writing uses
+`{ name, text }` the zip is built from (`runFolder`'s `entries`), are worked out once and given
+either to `zipFiles` or to `writeIntoFolder` (`folder-writer.md`), so the folder holds byte for byte what unzipping the zip gives. Writing uses
 the run worked out when the box opened, like the zip.
 
 1. **The folder picker** opens at once on pressing Write files, with
@@ -2837,12 +2825,9 @@ Files in `config/` (ADR 0009), each data only, with comments saying where the va
 - **`config/default-volumes.js`** exports `DEFAULT_TRANSFER_VOLUME` (`50`) and `DEFAULT_FILL_VOLUME`
   (`1000`), in µL: the volumes the next transfer and the brush start with when the page opens.
 
-- **`config/records.js`** (`labware-sheet.md`, section 4) gives `RECORDS_FOLDER`, the folder the
-  labware sheet goes in (section 5); the page doesn't check
-  it (the labware sheet module's tests do). It also gives `PLAN_FILE_SUFFIX` (`" plan.json"`;
-  Andy, 2026-11-08), what follows the run's folder name in the name of the plan file Write files
-  puts in the Records folder (section 5); the page's tests check it (section 16), as the page is
-  what uses it.
+- **`config/records.js`** (`labware-sheet.md`, section 4) gives `RECORDS_FOLDER`, the name the
+  Biomek files box gives the Records folder (section 5); the page doesn't check it (the labware sheet
+  module's tests do).
 
 - **`config/paths.js`** gives `BASE_FOLDER` (`file-writer.md`, "Configuration"), whose last
   folder name the Biomek files box calls the Ento folder (section 5), and
@@ -3027,10 +3012,6 @@ page's configuration (ADR 0009):
 - `COMPONENT_COLORS`: 30 entries, each `#` and six hexadecimal digits, none repeated (ignoring case).
 - `DEFAULT_TRANSFER_VOLUME` and `DEFAULT_FILL_VOLUME`: numbers above 0.
 - `SOURCES_SHOWN`: a whole number of at least 1.
-- `PLAN_FILE_SUFFIX` (2026-11-08): text ending `.json`; a 40-character experiment name's folder
-  name (`folderNameFor`) followed by it, in the Records folder, is a name `zip` accepts; and it
-  differs from `LABWARE_SHEET_FILE_NAME` and `WELL_MAP_SUFFIX`, so the plan's name never matches
-  another record's.
 - `BASE_FOLDER_PICKER_START` (2026-11-10): one of `"desktop"`, `"documents"`, `"downloads"`,
   `"music"`, `"pictures"` or `"videos"`.
 
@@ -3153,6 +3134,10 @@ group's tip type and probes from its heading), with what's expected. It checks:
   artifact Folder gives the window message and Zip file still works; Firefox shows Folder disabled
   with its tooltip, and the same file then opened in Edge still has the last choice; the tutorial
   file shows no choice and saves a zip;
+- the run's folder from `run-folder` (section 5; 2026-12-31): with the clock fixed, the zip saved
+  from a plan with a run randomization, and the files Folder writes, are byte for byte those of the
+  build before (each build's own version in the plan file's `savedBy` aside), and the box's text is
+  the same; an out-of-date randomization, transfer table and mixing box are each still named, in red;
 - the plan in the Records folder (section 5; 2026-11-08): the Biomek files box says `… with the
   labware sheet and the plan.`, or, with run randomizations, `… with the labware sheet, the plan
   and 2 well maps.`; the saved zip holds `Records/<folder name> plan.json` after the labware sheet

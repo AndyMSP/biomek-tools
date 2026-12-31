@@ -13,8 +13,8 @@ labware the plan doesn't use, and the tips the run uses. It's a record kept with
 their `Records` folder (ADR 0020), so it also names the zip it came with.
 
 It's part of the transfer designer, not shared: it reads the transfer designer's plan. It writes the
-PDF with the shared `pdf` module (`pdf.md`). The page puts it in the zip (`transfer-designer-page.md`,
-section 5).
+PDF with the shared `pdf` module (`pdf.md`). `run-folder` puts it in the run's folder
+(`run-folder.md`).
 
 ## 2. Scope
 Version 1 is one page, US Letter. The deck description holds ten labware and two tip types, so the
@@ -114,8 +114,7 @@ that go in the zip (ADR 0020):
 - `WELL_MAP_SUFFIX`: `" well map.csv"`, what follows a randomization's name in its well map's file
   name (added 2026-11-08 with the well maps; `well-maps.md`, whose tests check it);
 - `PLAN_FILE_SUFFIX`: `" plan.json"`, what follows the run's folder name in the name of the plan
-  file in the Records folder (added 2026-11-08; `transfer-designer-page.md`, sections 5 and 16,
-  whose tests check it).
+  file in the Records folder (added 2026-11-08; `run-folder.md`, whose tests check it).
 
 This module's tests check the file (ADR 0009): `RECORDS_FOLDER` and `LABWARE_SHEET_FILE_NAME` are
 names `zip` accepts in a path (printable ASCII, no `/` or `\`, not `.` or `..`), the file name ends

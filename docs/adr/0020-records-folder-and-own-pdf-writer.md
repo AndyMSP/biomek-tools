@@ -29,7 +29,14 @@ Two questions came up:
   `<run folder>/Records/Labware sheet.pdf`, and later the well maps. *Amended 2026-11-08 (Andy,
   item 30 of v0.2.0):* the Records folder also holds the plan file, as Save writes it, named
   `<run folder> plan.json`, so a run's folder holds everything about the run and Open can reopen
-  it from there (`transfer-designer-page.md`, section 5).
+  it from there (`transfer-designer-page.md`, section 5). *Amended 2026-12-31 (item 37 of
+  v0.2.0):* **one logic module, `run-folder`, puts the whole folder together**, the Biomek's files
+  and the records, for any tool that builds its plans with the transfer designer's logic
+  (`run-folder.md`). The transfer designer's page did this itself, so another tool using only the
+  file writer got no `Records`, and the step, being page code, had no unit tests. It sits beside the
+  transfer designer's logic, not in `file-writer` or `src/shared/`: the records read the plan through
+  that logic, which itself uses the file writer, so either place would make modules depend on each
+  other in a circle or a shared module depend on a tool. What the folder holds doesn't change.
 - **The labware sheet is a PDF** (Andy, 2026-11-08), one page: the experiment name, the zip's name,
   when it was made, a table of each labware the plan uses (its label, Biomek name, labware type,
   and whether it's filled before the run or starts empty), the deck's labware the plan doesn't use,

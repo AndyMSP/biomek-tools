@@ -3,7 +3,7 @@
 Where the project is headed. This is a plan, not a specification: nothing here is built until it has
 a specification (`name.md`) and Andy has approved it. Decisions are recorded as ADRs in `docs/adr/`.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-31
 
 ## Where things stand
 - The randomizer is released as **v0.1.0** (GitHub Releases; see `CHANGELOG.md`). Version numbers
@@ -616,6 +616,12 @@ Last updated: 2026-12-28
   items (`trash.md`); the page's Type of mix menus (`transfer-designer-page.md`); `biomek.md`
   (Transfer_Above_v2, Temp_Transfer_Above_Mix_v2, T1 to T5, from #161); ADR 0007 note; glossary
   "Pipetting mode" and "Type of mix". To be built by a new build agent from these specifications.
+- **The run's folder in a logic module** (Andy, 2026-12-31; item 37, below; ADR 0020 amended): the
+  step that adds the `Records` folder to a run moves out of the transfer designer's page into
+  `run-folder`, so other tools can use it. **Specified** (Draft, 2026-12-31, hands-off workflow):
+  `run-folder.md`, new; `transfer-designer-page.md` (sections 5, 14 and 16); `stageNamedInText`
+  exported (`transfer-designer.md`). No Biomek file, record or plan file changes. To be
+  built from these specifications.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1581,6 +1587,15 @@ added on 2026-10-28 (Andy).
     It changes what goes into the Biomek files, so a simulation run of GP_v2 with designer-written
     files comes before any real run.
 
+37. **The run's folder in a logic module** (Andy, 2026-12-31; hands-off workflow): Andy's separate Passager app builds
+    plans with the transfer designer's logic and calls the file writer, which makes only the Biomek's
+    files; the `Records` folder was put together by the transfer designer's page, so Passager didn't
+    get it. That step moves into a new module, `run-folder`: which files a run's folder holds, their
+    names, places and order, and refusing a plan with an out-of-date randomization, transfer table or
+    mixing box. It also makes the page keep to its own rule ("no rules of its own about plans") and
+    puts the step under unit tests. The change is made here, not by Passager (Andy, 2026-12-31).
+    It changes no Biomek file, record or plan file.
+
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
 1. Finish the Biomek files button (item 7): Claude Code builds the page. Then **one simulation run**
@@ -1648,7 +1663,9 @@ final Biomek runs, so they test the files as they will be:
 27. GP_v2 names and speeds (item 36), added on 2026-12-15: specifications, then build. It changes
     what goes into the Biomek files (names and two columns), so it comes before the final runs,
     which use GP_v2.
-28. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+28. The run's folder in a logic module (item 37), added on 2026-12-31: specifications, then build. It
+    changes no Biomek files or plan files, so it needn't come before the final runs.
+29. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a

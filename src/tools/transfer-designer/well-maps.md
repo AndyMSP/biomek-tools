@@ -11,8 +11,8 @@ it got. It's for **data analysis** (Andy, 2026-11-08): one row per well, so it c
 filtered and looked up against plate-reader results in Excel. It goes in the run's `Records` folder
 in the Biomek files' zip (ADR 0020), named after the randomization.
 
-It's part of the transfer designer, not shared: it reads the transfer designer's plan. The page puts
-the files in the zip (`transfer-designer-page.md`, section 5).
+It's part of the transfer designer, not shared: it reads the transfer designer's plan. `run-folder`
+puts the files in the run's folder (`run-folder.md`).
 
 ## 2. Scope
 Not in version 1, decided with Andy on 2026-11-08:
@@ -37,8 +37,8 @@ Not in version 1, decided with Andy on 2026-11-08:
 ### Inputs
 **The plan**, as the transfer designer keeps it (`transfer-designer.md`). Plans are made only
 through the transfer designer's checks, so the plan isn't checked again. The caller makes well maps
-only when no randomization is out of date (the page checks this before writing files; section 5 of
-`transfer-designer-page.md`), so each randomization's stages match its sources.
+only when no randomization is out of date (`run-folder.md`, section 5, checks this first), so each
+randomization's stages match its sources.
 
 ### Output
 `wellMaps(plan)` gives one file per randomization that has run (its `stages` isn't empty), in the
