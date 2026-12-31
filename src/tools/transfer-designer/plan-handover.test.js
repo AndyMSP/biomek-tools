@@ -74,7 +74,6 @@ describe("plan-handover", () => {
       for (const { name: sender, origin } of senders) {
         assert.deepEqual(readPlanMessage(planMessage("Passage 12", "the text"), origin, senders), {
           sender,
-          isKnown: true,
           name: "Passage 12",
           text: "the text",
         });
@@ -90,7 +89,7 @@ describe("plan-handover", () => {
     assert.equal(planToText(planFromText(received.text), "plan-handover test"), text);
   });
 
-  test("from an origin that isn't exactly a known one, the sender is the origin and isn't known", () => {
+  test("from an origin that isn't exactly a known one, the sender is the origin", () => {
     const message = planMessage("Passage 12", "the text");
     const cases = [
       [UNKNOWN_ORIGIN, SENDERS],
@@ -103,7 +102,6 @@ describe("plan-handover", () => {
     for (const [origin, senders] of cases) {
       assert.deepEqual(readPlanMessage(message, origin, senders), {
         sender: origin,
-        isKnown: false,
         name: "Passage 12",
         text: "the text",
       });
@@ -113,7 +111,6 @@ describe("plan-handover", () => {
   test('from the origin "null", the sender is a page with no address', () => {
     assert.deepEqual(readPlanMessage(planMessage("Passage 12", "the text"), "null", SENDERS), {
       sender: "a page with no address",
-      isKnown: false,
       name: "Passage 12",
       text: "the text",
     });
@@ -138,15 +135,13 @@ describe("plan-handover", () => {
 
   test("other properties of the message are ignored, a claimed sender among them", () => {
     const message = { ...planMessage("Passage 12", "the text"), sender: "Someone else", extra: 1 };
-    assert.deepEqual(readPlanMessage({ ...message, isKnown: false }, SENDERS[1].origin, SENDERS), {
+    assert.deepEqual(readPlanMessage(message, SENDERS[1].origin, SENDERS), {
       sender: SENDERS[1].name,
-      isKnown: true,
       name: "Passage 12",
       text: "the text",
     });
-    assert.deepEqual(readPlanMessage({ ...message, isKnown: true }, UNKNOWN_ORIGIN, SENDERS), {
+    assert.deepEqual(readPlanMessage(message, UNKNOWN_ORIGIN, SENDERS), {
       sender: UNKNOWN_ORIGIN,
-      isKnown: false,
       name: "Passage 12",
       text: "the text",
     });

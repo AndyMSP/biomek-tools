@@ -297,45 +297,22 @@ async function checkWaiting(tab) {
   check(new URL(tab.url()).hash === RECEIVE_PLAN_MARK, "The mark isn't in the address while waiting.");
 }
 
-// Waits for the question to show, then checks its heading, paragraphs, buttons and focus. `sender` is
-// what the page calls the sender: for any but the known one, a last paragraph names it, in bold.
-async function checkQuestion(tab, { heading, paragraphs, sender, mainButton = "Replace" }) {
+// Waits for the question to show, then checks its heading, paragraphs, buttons and focus.
+async function checkQuestion(tab, heading, paragraphs) {
   await tab.waitForSelector("#receive-replace", { state: "visible" });
-  const isKnown = sender === SENDER.name;
-  const senderParagraph = `It came from ${sender}. Open it only if you just sent it from there.`;
   checkSame(
     await dialog(tab),
-    {
-      heading,
-      paragraphs: isKnown ? paragraphs : [...paragraphs, senderParagraph],
-      buttons: ["Cancel", mainButton],
-      focused: "Cancel",
-    },
+    { heading, paragraphs, buttons: ["Cancel", "Replace"], focused: "Cancel" },
     "The question",
   );
-  checkSame(await tab.locator("#receive-dialog strong").allTextContents(), isKnown ? [] : [sender], "The words in bold");
 }
 
 // Checks the question asked before `sent` replaces a plan whose experiment is shown as `shownName`.
 async function checkReplaceQuestion(tab, shownName, sent, sender = SENDER.name) {
-  await checkQuestion(tab, {
-    heading: "Replace the plan you have open?",
-    paragraphs: [
-      `This browser has a plan open, ${shownName}. Opening ${labelOf(sent, sender)} replaces it.`,
-      `Undo brings it back until this tab is closed or reloaded. To keep it for good, press Cancel, Save it, then send ${sent.name} again.`,
-    ],
-    sender,
-  });
-}
-
-// Checks the question asked before `sent`, from an unknown `sender`, opens in an empty designer.
-async function checkOpenQuestion(tab, sent, sender) {
-  await checkQuestion(tab, {
-    heading: "Open this plan?",
-    paragraphs: [`${sent.name} was sent from an address this page doesn't know.`],
-    sender,
-    mainButton: "Open",
-  });
+  await checkQuestion(tab, "Replace the plan you have open?", [
+    `This browser has a plan open, ${shownName}. Opening ${labelOf(sent, sender)} replaces it.`,
+    `Undo brings it back until this tab is closed or reloaded. To keep it for good, press Cancel, Save it, then send ${sent.name} again.`,
+  ]);
 }
 
 // Puts `text` in the designer's local storage under `key`, before a check opens the designer.
@@ -550,57 +527,31 @@ async function checkIgnored(tab, text) {
   checkSame(await storedText(tab), null, "The browser copy after a plan that should be ignored");
 }
 
-// From an unknown origin into an empty designer: the page asks, giving the address the browser gives,
-// whatever the message claims. Cancel leaves the plan empty; Open opens it.
+// From an unknown origin into an empty designer: opened without asking, the message giving the address
+// the browser gives, whatever the plan's message claims.
 async function checkUnknownIntoEmpty({ context, designer, unknownOrigin }) {
   const standIn = await openStandIn({ context, origin: unknownOrigin });
-  const cancelled = await pressAndGetTab(standIn, "#open-only");
+  const tab = await pressAndGetTab(standIn, "#open-only");
   await standIn.waitForFunction(() => received.length > 0);
   checkSame(await standIn.evaluate(() => received), [readyMessage()], "What the unknown stand-in received");
-  await postToTab(standIn, { ...planMessage(FIRST.name, FIRST.text), sender: SENDER.name, isKnown: true });
-  await checkOpenQuestion(cancelled, FIRST, unknownOrigin);
-  await shoot(cancelled, "unknown");
-  checkMarkGone(cancelled, designer);
-  await cancelled.click("#receive-cancel");
-  await checkMessage(cancelled, `${labelOf(FIRST, unknownOrigin)} wasn't opened.`, "note");
-  await checkNothingToUndo(cancelled);
-  checkSame(await storedText(cancelled), null, "The browser copy after Cancel");
-
-  const opened = await handOver(standIn, FIRST);
-  await checkOpenQuestion(opened, FIRST, unknownOrigin);
-  await opened.click("#receive-replace");
-  await checkMessage(opened, `Opened ${labelOf(FIRST, unknownOrigin)}.`, "ok");
-  await checkHolds(opened, FIRST.plan);
+  await postToTab(standIn, { ...planMessage(FIRST.name, FIRST.text), sender: SENDER.name });
+  await checkMessage(tab, `Opened ${labelOf(FIRST, unknownOrigin)}.`, "ok");
+  await checkHolds(tab, FIRST.plan);
+  checkMarkGone(tab, designer);
 }
 
-// From an unknown origin over the same plan: no question. Over another: the question, saying where the
-// plan came from.
+// From an unknown origin over another plan: the usual question, with the sender's address.
 async function checkUnknownOverPlan({ context, unknownOrigin }) {
-  await checkMessage(await handOver(await openStandIn({ context }), FIRST), `Opened ${labelOf(FIRST)}.`, "ok");
   const standIn = await openStandIn({ context, origin: unknownOrigin });
-  const same = await handOver(standIn, FIRST);
-  await checkMessage(same, `${labelOf(FIRST, unknownOrigin)} is the plan already here.`, "note");
-  await checkNothingToUndo(same);
-
-  const other = await handOver(standIn, SECOND);
-  await checkReplaceQuestion(other, FIRST.plan.experimentName, SECOND, unknownOrigin);
-  await other.click("#receive-replace");
-  await checkMessage(other, `Opened ${labelOf(SECOND, unknownOrigin)}. Undo brings back the plan you had before.`, "ok");
-  await checkHolds(other, SECOND.plan);
+  await checkMessage(await handOver(standIn, FIRST), `Opened ${labelOf(FIRST, unknownOrigin)}.`, "ok");
+  const tab = await handOver(standIn, SECOND);
+  await checkReplaceQuestion(tab, FIRST.plan.experimentName, SECOND, unknownOrigin);
+  await tab.click("#receive-replace");
+  await checkMessage(tab, `Opened ${labelOf(SECOND, unknownOrigin)}. Undo brings back the plan you had before.`, "ok");
+  await checkHolds(tab, SECOND.plan);
 }
 
-// From an unknown origin over a browser copy that can't be read: that question, saying where the plan
-// came from.
-async function checkUnknownOverUnreadable({ context, designer, unknownOrigin }) {
-  await storeBeforehand({ context, designer }, PLAN_KEY, UNREADABLE);
-  const tab = await handOver(await openStandIn({ context, origin: unknownOrigin }), FIRST);
-  await checkUnreadableQuestion(tab, messageOf(() => planFromText(UNREADABLE)), FIRST, unknownOrigin);
-  await tab.click("#receive-cancel");
-  await checkMessage(tab, `${labelOf(FIRST, unknownOrigin)} wasn't opened.`, "note");
-  checkSame(await storedText(tab), UNREADABLE, "The stored copy after Cancel");
-}
-
-// From a page with no address (the stand-in in a sandboxed iframe): the question says so.
+// From a page with no address (the stand-in in a sandboxed iframe): opened, the message saying so.
 async function checkNoAddress({ context, unknownOrigin }) {
   const page = await context.newPage();
   await page.goto(`${unknownOrigin}/sandbox`);
@@ -608,8 +559,6 @@ async function checkNoAddress({ context, unknownOrigin }) {
   await standIn.waitForSelector("#send");
   checkSame(await standIn.evaluate(() => window.origin), "null", "The sandboxed stand-in's origin");
   const tab = await handOver(standIn, FIRST);
-  await checkOpenQuestion(tab, FIRST, "a page with no address");
-  await tab.click("#receive-replace");
   await checkMessage(tab, `Opened ${labelOf(FIRST, "a page with no address")}.`, "ok");
   await checkHolds(tab, FIRST.plan);
 }
@@ -683,14 +632,10 @@ async function checkNewerTrash({ context, designer }) {
 }
 
 // Checks the question asked before `sent` overwrites a browser copy unreadable for `reason`.
-async function checkUnreadableQuestion(tab, reason, sent, sender = SENDER.name) {
-  await checkQuestion(tab, {
-    heading: "Replace the plan kept in this browser?",
-    paragraphs: [
-      `This browser keeps a plan that couldn't be brought back. (${reason}) Opening ${labelOf(sent, sender)} replaces it for good.`,
-    ],
-    sender,
-  });
+async function checkUnreadableQuestion(tab, reason, sent) {
+  await checkQuestion(tab, "Replace the plan kept in this browser?", [
+    `This browser keeps a plan that couldn't be brought back. (${reason}) Opening ${labelOf(sent)} replaces it for good.`,
+  ]);
 }
 
 // Opened with the mark and no opener: the message at once, no dialog, the mark gone.
@@ -747,7 +692,6 @@ const CHECKS = [
   ["no plan in time", checkTimeOut],
   ["an unknown app, into an empty designer", checkUnknownIntoEmpty],
   ["an unknown app, over a plan", checkUnknownOverPlan],
-  ["an unknown app, over a browser copy that can't be read", checkUnknownOverUnreadable],
   ["a page with no address", checkNoAddress],
   ["another window than the opener", checkOtherWindow],
   ["a browser copy that can't be read", checkUnreadableCopy],

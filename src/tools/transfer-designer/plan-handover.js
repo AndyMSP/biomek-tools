@@ -33,14 +33,14 @@ export function planMessage(name, text) {
   return { type: PLAN_TYPE, name, text };
 }
 
-// What a plan message holds: { sender, isKnown, name, text }. `origin` is where the browser says the
-// message came from, and `senders` the known senders (PLAN_SENDERS' form): `isKnown` is true if one of
-// them has exactly that origin, and `sender` is then its name, otherwise the origin (unknownSenderName).
-// Only the browser's word is used for who sent it, never the message's. Returns null if `data` isn't a
-// plan message, since browser extensions and developer tools send messages of their own. Throws if a
-// plan message has a bad name or text, e.g.
+// What a plan message holds: { sender, name, text }. `origin` is where the browser says the message
+// came from, and `senders` the known senders (PLAN_SENDERS' form): `sender` is the name of the one with
+// exactly that origin, or if there's none, the origin (unknownSenderName). Only the browser's word is
+// used for who sent it, never the message's. Returns null if `data` isn't a plan message, since browser
+// extensions and developer tools send messages of their own. Throws if a plan message has a bad name or
+// text, e.g.
 //   readPlanMessage(planMessage("Passage 12", text), "http://localhost:3000", PLAN_SENDERS)
-//     → { sender: "Passager", isKnown: true, name: "Passage 12", text }
+//     → { sender: "Passager", name: "Passage 12", text }
 export function readPlanMessage(data, origin, senders) {
   if (!isObject(data) || data.type !== PLAN_TYPE) {
     return null;
@@ -48,10 +48,7 @@ export function readPlanMessage(data, origin, senders) {
   const { name, text } = data;
   checkNameAndText(name, text);
   const known = senders.find((candidate) => candidate.origin === origin);
-  if (known === undefined) {
-    return { sender: unknownSenderName(origin), isKnown: false, name, text };
-  }
-  return { sender: known.name, isKnown: true, name, text };
+  return { sender: known === undefined ? unknownSenderName(origin) : known.name, name, text };
 }
 
 // What a sender that isn't known is called: its origin, e.g. "https://passager.example.org", or words
