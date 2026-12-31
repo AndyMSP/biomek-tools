@@ -624,6 +624,11 @@ Last updated: 2026-12-31
   (#162, 2026-12-31)**: `run-folder` (code, tests, REPL topic) and the page using it; the
   specifications and the build each reviewed by a separate agent, and the run folders compared with
   `main`'s in headless Chrome. Still to check by Andy.
+- **Receiving a plan from another app** (Andy, 2026-12-31; item 39, below; ADR 0028, Proposed): Andy's
+  Passager app can open the Transfer Designer with a plan loaded, handed over from tab to tab.
+  **Specified** (Draft, 2026-12-31, hands-off workflow): `plan-handover.md`, new, with
+  `config/plan-senders.js`; `transfer-designer-page.md` (sections 2, 4, 5, 12, 14, 15, 16 and 17). No
+  Biomek file, record or plan file changes.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1600,6 +1605,12 @@ added on 2026-10-28 (Andy).
 38. **The website shows the latest tool** (Andy, 2026-12-31): GitHub Pages shows the Transfer Designer
     from the latest `main`, published by each merge and never from another branch, with the tutorial at
     `/tutorial/` (ADR 0027). It changes no page and no Biomek file.
+39. **Receiving a plan from another app** (Andy, 2026-12-31; hands-off workflow): a button in Andy's
+    Passager app opens the Transfer Designer in a new tab with a passage's plan loaded. Andy chose
+    handing it over window to window, not inside the link, so the plan stays out of the browser's history
+    (ADR 0028). The Transfer Designer asks before replacing a plan. Passager's button is made in
+    Passager, once this is on `main`, and Andy then tests the two together. It changes no Biomek file,
+    record or plan file.
 
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
@@ -1670,7 +1681,9 @@ final Biomek runs, so they test the files as they will be:
     which use GP_v2.
 28. The run's folder in a logic module (item 37), added on 2026-12-31: specifications, then build. It
     changes no Biomek files or plan files, so it needn't come before the final runs.
-29. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+29. Receiving a plan from another app (item 39), added on 2026-12-31: specifications, then build. It
+    changes no Biomek files or plan files, so it needn't come before the final runs.
+30. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a

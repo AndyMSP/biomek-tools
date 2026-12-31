@@ -288,6 +288,12 @@
 > it. Nothing visible changes, nor any file written. Written in the hands-off workflow, so the
 > choices made for Andy are listed in its pull request. They become Final once built and tested by Andy.
 
+> **Draft changes (2026-12-31, receiving a plan from another app, roadmap item 39; ADR 0028; sections
+> 2, 4, 5, 12, 14, 15, 16 and 17):** opened by a listed app with a mark in its address, the page
+> waits for that app's plan and opens it, asking before it replaces one. Opened any other way,
+> nothing changes. Written in the hands-off workflow, so the choices made for Andy are listed in its
+> pull request. They become Final once built and tested by Andy.
+
 ## 1. Purpose
 The transfer designer's page: the screen where people plan an experiment's liquid handling. This
 specification covers the three page files:
@@ -313,7 +319,8 @@ how typing a volume works and how numbers are shown (section 13), as for the ran
 Version 1 does everything below: naming the experiment, filling wells with components before the
 run, building stages, adding transfers by clicking and dragging, tip changes, labels, undo and redo,
 saving and opening plans, with a browser copy, writing the Biomek files as one zip, moving,
-copying and pasting stages, tip groups and randomizations, moving wells, and mixing boxes.
+copying and pasting stages, tip groups and randomizations, moving wells, mixing boxes, and receiving
+a plan from another app that opens the page (2026-12-31).
 
 Not in version 1 (see `docs/roadmap.md`):
 - **A guided start** for an empty plan (Andy considered it, 2026-10-26: not now).
@@ -376,7 +383,8 @@ plan, to where the edit was made, and to the trash as that edit found it (2026-1
 **When the page opens**, it brings back the browser copy (section 5) and opens the last stage in the
 stage order. With no copy, or one that can't be read, it starts with `emptyPlan()`, with Start open and no
 labware out (Andy, 2026-10-26: an empty plan, not the preview's example plan, which would be made-up
-data everyone has to clear first).
+data everyone has to clear first). Opened by another app to receive a plan, it then waits for that plan
+(section 5, "Receiving a plan").
 
 **The page's own state**, which isn't part of the plan, undo, or the files:
 - which labware is **out** (in the editor) and which is put away (section 6);
@@ -626,6 +634,55 @@ If the copy can't be read, the page starts as with no copy, with the message `Th
 browser couldn't be brought back, so here's an empty plan instead. (<the reason>)`. If the browser
 has no local storage or refuses it (e.g. a private window), the page works without the copy and says
 nothing. Saving a file doesn't touch the copy; Reset leaves it holding the empty plan.
+
+**Receiving a plan** (Andy, 2026-12-31; ADR 0028; `plan-handover.md`). Another app, such as Passager,
+can open the page in a new tab and hand it a plan. This happens only when the page's address has
+exactly `RECEIVE_PLAN_MARK` as its hash (`location.hash`) as the page starts; without it, the page
+listens for nothing. Everything below comes after the page has started as it always does, with its
+browser copy brought back and drawn.
+
+1. **If no page opened this one** (`window.opener` is `null`, e.g. a bookmarked address), the message
+   for no plan (step 5) shows at once, with no dialog.
+2. **Waiting.** A dialog covers the page, so nothing can be edited meanwhile and the plan behind it
+   isn't taken for the one being sent: heading `Waiting for the plan…`, text `The page that opened
+   this tab is sending it.`, and one button, `Stop waiting`, focused. The page starts listening, then
+   sends `readyMessage()` to `window.opener` once for each of `PLAN_SENDERS`, addressed to that
+   sender's origin (the browser delivers only the one that matches).
+3. **Only the opener counts.** A message whose `source` isn't `window.opener` is ignored, as is one
+   `readPlanMessage` gives `null` for. The first plan message, good or bad, ends the waiting: the
+   page stops listening and the timer stops, so a second one does nothing.
+4. **The plan is opened with `planFromText`.** With `<name>` and `<sender>` from the message:
+   - **It can't be read** (`readPlanMessage` or `planFromText` throws): the dialog closes; message
+     `<name> from <sender>: <planFromText's message>` (error), or, when `readPlanMessage` throws,
+     `The plan sent to this tab can't be opened: <its message>` (error). Nothing changes.
+   - **It's the plan already here** (`planToText` gives the same text for both, with the page's own
+     `savedBy`): the dialog closes; message `<name> from <sender> is the plan already here.` (note).
+     Nothing changes.
+   - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): the
+     plan is opened, as below, without asking.
+   - **Otherwise the page asks**, in the same dialog: heading `Replace the plan you have open?`, text
+     `This browser has a plan open, <experiment name>. Opening <name> from <sender> replaces it.`
+     (without a name: `This browser has a plan open, with no experiment name. Opening …`), and a second
+     paragraph, `Undo brings it back while this tab stays open. To keep it for good, press Cancel, Save
+     it, then send <name> again.` Buttons `Cancel`, focused, and `Replace` (the main action's look).
+     **Replace** opens the plan. **Cancel** closes the dialog; message `Kept the plan you had. <name>
+     from <sender> wasn't opened.` (note).
+
+   **Opening it** replaces the plan shown exactly as Open does: one undoable edit, its last stage open,
+   the labware it uses out, its first component picked, the browser copy stored. Message `Opened
+   <name> from <sender>. Undo brings back the plan you had before.` (ok), or, over an empty plan,
+   `Opened <name> from <sender>.` (ok).
+5. **No plan** after `PLAN_WAIT_MS`, or on `Stop waiting`: the page stops listening, the dialog closes,
+   and the message is `No plan arrived from the page that opened this tab, so nothing here has changed.
+   Go back and send it again, or save it there as a plan file and use Open.` (error).
+6. **The mark is taken out of the address** (`history.replaceState`, leaving the path and any query) as
+   soon as the waiting ends, however it ends, so a reload brings back the browser copy as usual.
+   While waiting it stays, so a reload waits again.
+
+The dialog is the browser's own modal `<dialog>` (`showModal`), so the page behind can't be reached by
+mouse or Tab. **Escape** does what its first button does (`Stop waiting` or `Cancel`). No other key
+acts on the page while it's open. A press on its backdrop does nothing. Focus goes to nothing in
+particular after it closes, as when the page opens.
 
 ## 6. The deck panel
 **First bar.** On the left, the timeline (section 11); on the right, `Copy deck` and `Paste deck` (below,
@@ -2712,6 +2769,8 @@ and the deck shows its point again.
 - **While the transfer table wizard is open** (section 7), none of these keys act on the page: the
   wizard's own keys apply (Enter, Tab and Escape in its cells; Escape elsewhere in it closes it, as
   Cancel), and Ctrl+V pastes only into its paste zone or a cell.
+- **While the dialog for receiving a plan is open** (section 5), none of these keys act on the page:
+  Escape presses its first button, and Tab, Enter and Space work within it.
 - **Delete** deletes, and **Ctrl+X** (Cmd+X) cuts, what's selected in the Stages column, only right
   after a press in the column or with the focus in it (section 7, "Deleting and cutting"; Andy,
   2026-11-11). Backspace stays a volume key (above). Neither works while moving wells; while the
@@ -2733,7 +2792,8 @@ latest message until the next replaces it; it's hidden when empty. It's announce
 Each message has a kind: **ok** (green on pale green), **note** (gray on white, with a border) or
 **error** (dark red on pale red, with a border). Messages are listed with what causes them in
 sections 5 to 10. The kinds: errors from the logic, contents problems after adding or filling, a file that can't be
-opened, a browser copy that can't be read, and `All 30 colors are in use…` are **error**; `Added…`, `Saved…`, `Renamed…`, `Named…`, `Opened…`, `Volume changed…`, `Set all…` and `Set the only…` (2026-11-11), `New
+opened, a browser copy that can't be read, a plan from another app that can't be opened or didn't arrive
+(section 5, "Receiving a plan"), and `All 30 colors are in use…` are **error**; `Added…`, `Saved…`, `Renamed…`, `Named…`, `Opened…`, `Volume changed…`, `Set all…` and `Set the only…` (2026-11-11), `New
 tips…`, `Moved…`, `Copied…` (after Ctrl+drag), `Pasted…`, `Deleted…`, `Cut…` and `Joined…` are
 **ok**; the rest are **note**.
 
@@ -2838,6 +2898,10 @@ Files in `config/` (ADR 0009), each data only, with comments saying where the va
   Desktop is the nearest to `BASE_FOLDER`. The page's tests check it (section 16), as the page is
   what uses it; the file writer's tests go on checking `BASE_FOLDER`. The file's header comment
   says so, with the value's source (Andy, 2026-11-10) and why a path can't be used.
+
+- **`config/plan-senders.js`** (`plan-handover.md`, section 3) gives `PLAN_SENDERS`, the apps whose
+  plans the page accepts, and `PLAN_WAIT_MS`, how long it waits for one (section 5); the page doesn't
+  check it (the plan handover module's tests do).
 
 The page also uses the transfer designer's configuration (`config/pipetting-modes.js`,
 `config/tip-types.js`) through that module, and the deck description through `deck`;
@@ -3000,6 +3064,10 @@ Small text is kept soft: gray where it's secondary, and no bigger than it needs 
   selected while pressing; `Empty trash` a danger button made small (13px, 4px by 10px). **While a drag is over it** (to delete): pale red
   (`#FBE3E0`) with a 2px red (`#C4362A`) ring inside, its text red; the drag's label red
   (`#B3261E`) in place of blue.
+- **The dialog for receiving a plan** (section 5; 2026-12-31): centered in the window, 420px wide (at
+  most the window's width less 32px), white, 12px corners, 20px padding, with the transfer table
+  wizard's shadow and backdrop color; its heading, text and buttons as Reset's box has them; `Replace`
+  solid blue. A long name wraps inside it.
 - **Motion:** with the system's "reduce motion" setting, no fades, glows, smooth scrolling or
   delete animation.
 - **Headings** `Deck` and `Stages` are there for screen readers but not shown.
@@ -3585,6 +3653,33 @@ group's tip type and probes from its heading), with what's expected. It checks:
   step) open with the same mode menus and types they had; a version 14 file with a stand-in name
   shows `This file can't be opened: stage 2: …` and opens nothing.
 
+**Receiving a plan in the browser** (2026-12-31). `tests/browser/receive.walk.js`, with Playwright as
+`delete.walk.js` is, against the built Transfer Designer. It serves two pages itself, each from a port
+of its own: `dist/transfer-designer.html`, and a small stand-in for the sending app, whose button does
+what `plan-handover.md`, section 2, "For the app that sends", shows. The browser must see the stand-in
+at a listed origin, so the walk answers requests to the first of `PLAN_SENDERS` with the stand-in
+(Playwright's `context.route`), rather than needing that port free; the unlisted stand-in is at the
+port it's served from. Each check starts in a fresh browser context and presses the real button. It
+checks:
+- into an empty designer: opened without asking, its message, its experiment name and stages shown,
+  the mark gone from the address, the browser copy holding it, and Undo giving the empty plan;
+- over another plan (put there by an earlier handover in the same context): the question, naming both, `Cancel` focused;
+  `Replace` opens it and Undo brings the first back; `Cancel`, and Escape, keep the first, in the page
+  and in the browser copy, with the message;
+- over the same plan: no question, its message, nothing to undo;
+- a file that isn't a plan, and a message with no name: their messages, nothing changed;
+- while waiting (a stand-in that sends nothing): the dialog, a typed digit and Ctrl+Z doing nothing
+  behind it, `Stop waiting` and Escape each giving the no-plan message, and, once, the message after
+  `PLAN_WAIT_MS`; a plan sent after that is ignored;
+- a stand-in at an unlisted origin: gets no ready message, and a plan it sends anyway is ignored;
+- a plan from another window than the opener (the page posting to itself): ignored;
+- opened with the mark and no opener: the no-plan message at once, no dialog;
+- opened by the stand-in without the mark: no ready message, and a plan sent is ignored;
+- the page throws no error.
+
+The browser's console may show its own notes about a message addressed to another origin; those aren't
+errors of the page's.
+
 ## 17. The tutorial's hooks
 (ADR 0022; `src/tools/tutorial/tutorial-page.md`.) The tutorial file is this page, built with the
 guide panel over it (`tutorial-page.md`, section 3). The page knows it's the tutorial when its
@@ -3602,6 +3697,9 @@ tutorial v` and the version.
 files box shows no Save as choice and Write files always saves a zip, so the tutorials' steps,
 which save and talk about a zip, stay as they are, and practice files never go into Ento. The
 tutorial neither reads nor writes the kept choice or the remembered Ento folder.
+
+**No plans from other apps** (2026-12-31; section 5, "Receiving a plan"): built as the tutorial, the
+page ignores the mark, listens for nothing, and leaves the address as it is.
 
 **The hooks.** The page script exports these, used only by the tutorial's page script, which
 imports the page script (so they're part of the same bundle). The first two never change anything.
