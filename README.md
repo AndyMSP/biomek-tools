@@ -82,6 +82,15 @@ styling and all its code inside. That file is what
 goes to the lab: it opens in Edge or Chrome with a double-click, with nothing installed and no
 internet needed. `dist/` is not committed. See ADR 0004.
 
+## The website
+https://andymsp.github.io/biomek-tools/ always shows the Transfer Designer from the latest `main`, and
+https://andymsp.github.io/biomek-tools/tutorial/ its tutorial. Each merge into `main` publishes both
+(`.github/workflows/publish-pages.yml`); no other branch can (ADR 0027). The repository's Actions tab
+shows whether the last one worked.
+
+This needs two settings on GitHub: Settings → Pages → Source is "GitHub Actions", and Settings →
+Environments → `github-pages` allows only the `main` branch to deploy.
+
 ## Making a release
 Releases follow semantic versioning (MAJOR.MINOR.PATCH); versions starting with 0 may still change.
 `package.json` already holds the version being released (it's set to the next planned version

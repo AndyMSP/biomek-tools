@@ -1,0 +1,62 @@
+# publish-pages.yml — publishes the latest Transfer Designer from main on GitHub Pages after every
+# merge into main (ADR 0027):
+#   https://andymsp.github.io/biomek-tools/            the Transfer Designer
+#   https://andymsp.github.io/biomek-tools/tutorial/   the Transfer Designer Tutorial
+# If a step fails, nothing is published and the site keeps its last good version.
+
+name: Publish to GitHub Pages
+
+# Only a push to main (a merge) starts this. There is deliberately no "workflow_dispatch" (the
+# button that runs a workflow by hand), because that button lets you pick any branch.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time, so an older version can't finish last and replace a newer one.
+concurrency:
+  group: publish-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Always main as it is now, so re-running an old run can't bring back an old version. The whole
+      # history and its tags are needed to work out the build's version (build-version.md).
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # The built files' names hold their version; the site's addresses must stay the same.
+      - name: Put the pages at their addresses
+        run: |
+          mkdir -p site/tutorial
+          cp dist/transfer-designer-v*.html site/index.html
+          cp dist/transfer-designer-tutorial-v*.html site/tutorial/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
