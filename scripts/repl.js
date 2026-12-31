@@ -217,6 +217,7 @@ import {
   labwareSheet,
 } from "../src/tools/transfer-designer/labware-sheet.js";
 import { wellMaps } from "../src/tools/transfer-designer/well-maps.js";
+import { runFolder } from "../src/tools/transfer-designer/run-folder.js";
 import {
   emptyTrash,
   addDeleted,
@@ -1063,6 +1064,20 @@ const TOPICS = {
       'mapPlan = renameRandomization(runRandomization(mapPlan, "r1"), "r1", "HySoy_dose")',
       "wellMaps(mapPlan).map((file) => file.name)",
       "console.log(wellMaps(mapPlan)[0].text)",
+    ],
+  },
+  "run-folder": {
+    loaded: { runFolder },
+    examples: [
+      'let folderPlan = setExperimentName(addComponent(emptyPlan().plan, "Media", "#4e79a7"), "Exp36")',
+      'folderPlan = addToWells(folderPlan, [{ labware: "Res1", well: "1" }, { labware: "Res1", well: "9" }], "Media", 10000)',
+      'folderPlan = addTransfer(folderPlan, { type: "transfer", source: { labware: "Res1", well: "1" }, destination: { labware: "Deep1", well: "A1" }, volume: 100, stage: "1" })',
+      'folderPlan = addRandomization(folderPlan, null, { seed: 37, volume: 20 }).plan',
+      'folderPlan = setRandomization(folderPlan, "r1", { sources: [{ labware: "Res1", well: "9", replicates: 3, filler: false, sharesTips: false }], fill: GRID_96.wellsInBox("B2", "B4").map((well) => ({ labware: "Plate1", well })) })',
+      'folderPlan = renameRandomization(runRandomization(folderPlan, "r1"), "r1", "HySoy_dose")',
+      'runFolder(folderPlan, new Date(), "repl").entries.map((entry) => entry.name)',
+      'runFolder(folderPlan, new Date(), "repl").records.map((file) => file.name)',
+      'runFolder(setRandomization(folderPlan, "r1", { volume: 30 }), new Date(), "repl")',
     ],
   },
   trash: {

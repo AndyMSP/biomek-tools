@@ -7230,7 +7230,8 @@ export function stageNamed(plan, id) {
 }
 
 // A stage named as stageNamed names it, for the middle of a sentence, e.g. 'stage 2, “Mix plate”'.
-function stageNamedInText(plan, id) {
+// Exported so run-folder.js names a stage in the same words.
+export function stageNamedInText(plan, id) {
   return `stage ${plan.stageOrder.indexOf(id) + 1}, “${plan.stageList.get(id).name}”`;
 }
 
