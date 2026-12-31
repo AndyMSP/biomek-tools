@@ -42,7 +42,8 @@ function openInDesigner(name, planText) {
   knows the plan by, e.g. `Passage 12`. Both must be ready before the click.
 - Don't open the tab with `noopener` or `noreferrer`, or from a page served with the header
   `Cross-Origin-Opener-Policy: same-origin`: they cut the connection between the tabs.
-- The app's origin must be listed in `config/plan-senders.js`.
+- The app's origin must be listed in `config/plan-senders.js`, exactly: `http://127.0.0.1:3000` isn't
+  `http://localhost:3000`.
 
 ## 3. Interface
 | Export | What it is |

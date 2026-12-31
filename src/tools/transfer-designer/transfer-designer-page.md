@@ -642,7 +642,7 @@ listens for nothing. Everything below comes after the page has started as it alw
 browser copy brought back and drawn.
 
 1. **If no page opened this one** (`window.opener` is `null`, e.g. a bookmarked address), the message
-   for no plan (step 5) shows at once, with no dialog.
+   for no plan (step 5) shows at once, with no dialog, and the mark is taken out of the address (step 6).
 2. **Waiting.** A dialog covers the page, so nothing can be edited meanwhile and the plan behind it
    isn't taken for the one being sent: heading `Waiting for the plan…`, text `The page that opened
    this tab is sending it.`, and one button, `Stop waiting`, focused. The page starts listening, then
@@ -658,12 +658,19 @@ browser copy brought back and drawn.
    - **It's the plan already here** (`planToText` gives the same text for both, with the page's own
      `savedBy`): the dialog closes; message `<name> from <sender> is the plan already here.` (note).
      Nothing changes.
+   - **The browser copy couldn't be read** as the page started (section 5, "The browser copy"), so the page
+     shows an empty plan while the unreadable one is still stored: opening a plan would overwrite it, and
+     Undo couldn't bring it back. The page asks: heading `Replace the plan kept in this browser?`, text
+     `This browser keeps a plan that couldn't be brought back. (<the reason>) Opening <name> from <sender>
+     replaces it for good.`, with the buttons, and what they do, as below. **Cancel** leaves the stored
+     copy as it is, its message then being `<name> from <sender> wasn't opened.` (note).
+     This case is decided before the two that compare plans (the plan already here, and an empty plan).
    - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): the
      plan is opened, as below, without asking.
    - **Otherwise the page asks**, in the same dialog: heading `Replace the plan you have open?`, text
      `This browser has a plan open, <experiment name>. Opening <name> from <sender> replaces it.`
      (without a name: `This browser has a plan open, with no experiment name. Opening …`), and a second
-     paragraph, `Undo brings it back while this tab stays open. To keep it for good, press Cancel, Save
+     paragraph, `Undo brings it back until this tab is closed or reloaded. To keep it for good, press Cancel, Save
      it, then send <name> again.` Buttons `Cancel`, focused, and `Replace` (the main action's look).
      **Replace** opens the plan. **Cancel** closes the dialog; message `Kept the plan you had. <name>
      from <sender> wasn't opened.` (note).
@@ -675,9 +682,10 @@ browser copy brought back and drawn.
 5. **No plan** after `PLAN_WAIT_MS`, or on `Stop waiting`: the page stops listening, the dialog closes,
    and the message is `No plan arrived from the page that opened this tab, so nothing here has changed.
    Go back and send it again, or save it there as a plan file and use Open.` (error).
-6. **The mark is taken out of the address** (`history.replaceState`, leaving the path and any query) as
+6. **The mark is taken out of the address** (`window.history.replaceState`, leaving the path and any query) as
    soon as the waiting ends, however it ends, so a reload brings back the browser copy as usual.
-   While waiting it stays, so a reload waits again.
+   While waiting it stays, so a reload waits again (an app that has already sent its plan may not send
+   it twice; then the no-plan message shows).
 
 The dialog is the browser's own modal `<dialog>` (`showModal`), so the page behind can't be reached by
 mouse or Tab. **Escape** does what its first button does (`Stop waiting` or `Cancel`). No other key
@@ -3654,9 +3662,11 @@ group's tip type and probes from its heading), with what's expected. It checks:
   shows `This file can't be opened: stage 2: …` and opens nothing.
 
 **Receiving a plan in the browser** (2026-12-31). `tests/browser/receive.walk.js`, with Playwright as
-`delete.walk.js` is, against the built Transfer Designer. It serves two pages itself, each from a port
-of its own: `dist/transfer-designer.html`, and a small stand-in for the sending app, whose button does
-what `plan-handover.md`, section 2, "For the app that sends", shows. The browser must see the stand-in
+`delete.walk.js` is, against the built Transfer Designer in `dist/`, found (or built first) as
+`delete.walk.js` does. It serves two pages itself, each from a port
+of its own: the built Transfer Designer, and a small stand-in for the sending app, whose button does
+what `plan-handover.md`, section 2, "For the app that sends", shows, with only the Transfer Designer's
+address and origin changed. The browser must see the stand-in
 at a listed origin, so the walk answers requests to the first of `PLAN_SENDERS` with the stand-in
 (Playwright's `context.route`), rather than needing that port free; the unlisted stand-in is at the
 port it's served from. Each check starts in a fresh browser context and presses the real button. It
@@ -3672,8 +3682,11 @@ checks:
   behind it, `Stop waiting` and Escape each giving the no-plan message, and, once, the message after
   `PLAN_WAIT_MS`; a plan sent after that is ignored;
 - a stand-in at an unlisted origin: gets no ready message, and a plan it sends anyway is ignored;
-- a plan from another window than the opener (the page posting to itself): ignored;
-- opened with the mark and no opener: the no-plan message at once, no dialog;
+- a good plan from another window than the opener, at the listed origin (an iframe in the stand-in,
+  whose own script posts to the tab the stand-in opened): ignored, and the opener's plan accepted after it;
+- over a browser copy that can't be read (put in storage before the page opens): its question; `Cancel`,
+  and no plan arriving, leave the stored text as it was; `Replace` opens the plan;
+- opened with the mark and no opener: the no-plan message at once, no dialog, the mark gone;
 - opened by the stand-in without the mark: no ready message, and a plan sent is ignored;
 - the page throws no error.
 
