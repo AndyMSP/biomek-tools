@@ -6,10 +6,11 @@
 // through plan-file.js, the labware through deck.js, what each well holds through
 // contents-tracking.js, how much each mixed well is mixed through mix-volumes.js, a randomization's
 // seed and spare wells through random-pool.js, a pasted or copied table's text through
-// pasted-table.js, and the Biomek files through run-folder.js, then zip.js or folder-writer.js. When
-// one of them refuses an edit, the page shows its message and changes nothing. What this file decides
-// is only how things look and how the user does them: how typing a volume works, how numbers are
-// shown, where boxes float, and what each message says.
+// pasted-table.js, a plan handed over by another app through plan-handover.js, and the Biomek files
+// through run-folder.js, then zip.js or folder-writer.js. When one of them refuses an edit, the page
+// shows its message and changes nothing. What this file decides is only how things look and how the
+// user does them: how typing a volume works, how numbers are shown, where boxes float, and what each
+// message says.
 // Specification: transfer-designer-page.md.
 
 import packageJson from "../../../package.json" with { type: "json" };
@@ -21,6 +22,7 @@ import { MIN_MIX_VOLUME } from "../../../config/mixing.js";
 import { DELETE_ANIMATION_MS } from "../../../config/animations.js";
 import { BASE_FOLDER, BASE_FOLDER_PICKER_START } from "../../../config/paths.js";
 import { RECORDS_FOLDER, WELL_MAP_SUFFIX } from "../../../config/records.js";
+import { PLAN_SENDERS, PLAN_WAIT_MS } from "../../../config/plan-senders.js";
 import { replay } from "../../shared/contents-tracking/contents-tracking.js";
 import { mixVolumes } from "../../shared/mix-volumes/mix-volumes.js";
 import { possibleTraces } from "../../shared/possible-contamination/possible-contamination.js";
@@ -39,6 +41,7 @@ import { parsePastedTable, tableToText } from "../../shared/pasted-table/pasted-
 import { PlanHistory } from "./plan-history.js";
 import { planToText, planFromText } from "./plan-file.js";
 import { runFolder } from "./run-folder.js";
+import { RECEIVE_PLAN_MARK, readyMessage, readPlanMessage } from "./plan-handover.js";
 import {
   emptyTrash,
   addDeleted,
@@ -200,6 +203,9 @@ const STORAGE_PREFIX = IS_TUTORIAL ? "biomek-tools transfer designer tutorial" :
 
 // The key the browser copy of the plan is stored under, in the browser's local storage (section 5).
 const STORAGE_KEY = `${STORAGE_PREFIX}: plan`;
+
+// The message when the page opens with the browser copy brought back (section 5).
+const BROUGHT_BACK_MESSAGE = "Brought back the plan you were working on in this browser.";
 
 // The key the Biomek files box's Save as choice is stored under, in the browser's local storage, as
 // the text "folder" or "zip" (section 5). Not used by the tutorial (section 17).
@@ -553,6 +559,24 @@ let trashPress = null;
 // A drag out of the trash: { entry, place, pointer }, or null.
 let trashDrag = null;
 
+// Why the browser copy couldn't be read as the page started (planFromText's message), or null if it
+// could, or there was none: while it's set, the unreadable copy is still stored (section 5,
+// "Receiving a plan").
+let unreadableCopyReason = null;
+
+// What the page had to say as it started, to show again after the message that ends receiving a plan
+// (section 5, "Receiving a plan"): the texts of startingWarnings().
+let warningsKept = [];
+
+// The wait for a plan from the app that opened this tab (section 5, "Receiving a plan"), or null when
+// not waiting: { opener, timer }, the window that opened the tab and the timer that ends the wait.
+let planWait = null;
+
+// The plan received while the page asks whether to replace the one it has, or null: { plan, label,
+// keptMessage }, `label` naming it in messages ("Passage 12 from Passager") and `keptMessage` the
+// message Cancel gives.
+let planOffered = null;
+
 // The page's elements that transfer-designer.html gives an id, looked up once.
 const elements = {
   experimentHeading: byId("experiment-heading"),
@@ -611,6 +635,13 @@ const elements = {
   wizard: byId("wizard"),
   stockBackdrop: byId("stock-backdrop"),
   stockDialog: byId("stock-dialog"),
+  receiveDialog: byId("receive-dialog"),
+  receiveHeading: byId("receive-heading"),
+  receiveText: byId("receive-text"),
+  receiveKeepText: byId("receive-keep-text"),
+  receiveStop: byId("receive-stop"),
+  receiveCancel: byId("receive-cancel"),
+  receiveReplace: byId("receive-replace"),
 };
 
 setUpPage();
@@ -618,7 +649,7 @@ setUpPage();
 // --- Setting up ---
 
 // Brings back the browser copy or starts with an empty plan (section 5), connects every control,
-// and draws the page.
+// draws the page, and, if another app opened it to hand it a plan, waits for that plan.
 function setUpPage() {
   elements.pageVersion.textContent = PAGE_VERSION;
   startFromBrowserCopy();
@@ -644,7 +675,9 @@ function setUpPage() {
     drawStageArrows();
   });
   document.addEventListener("scroll", hideContentsCard, true);
+  connectReceiveDialog();
   refresh();
+  receivePlanIfAsked();
 }
 
 // Starts the history from the browser copy if there is one that can be read (its labware out, its
@@ -655,17 +688,19 @@ function startFromBrowserCopy() {
     history = new PlanHistory({ plan: copy.plan, open: stageOrder(copy.plan).at(-1), trashChange: null });
     bringOutUsedLabware(copy.plan);
     pickFirstComponent(copy.plan);
-    showMessage("Brought back the plan you were working on in this browser.", "note");
+    showMessage(BROUGHT_BACK_MESSAGE, "note");
     return;
   }
   history = new PlanHistory({ plan: emptyPlan().plan, open: START, trashChange: null });
   if (copy.status === "failed") {
-    showMessage(
-      "The plan kept in this browser couldn't be brought back, so here's an empty plan instead. " +
-        `(${copy.reason})`,
-      "error",
-    );
+    unreadableCopyReason = copy.reason;
+    showMessage(unreadableCopyMessage(copy.reason), "error");
   }
+}
+
+// The message for a browser copy that can't be read, `reason` being planFromText's message.
+function unreadableCopyMessage(reason) {
+  return `The plan kept in this browser couldn't be brought back, so here's an empty plan instead. (${reason})`;
 }
 
 // Connects the header's buttons (section 5). The experiment's name is connected when it's drawn.
@@ -1713,6 +1748,201 @@ function readBrowserCopy() {
   } catch (error) {
     return { status: "failed", reason: error.message };
   }
+}
+
+// --- Receiving a plan from another app (section 5, "Receiving a plan"; ADR 0028) ---
+
+// Connects the dialog's buttons, and Escape, which presses its first button.
+function connectReceiveDialog() {
+  elements.receiveStop.addEventListener("click", stopWithNoPlan);
+  elements.receiveCancel.addEventListener("click", keepShownPlan);
+  elements.receiveReplace.addEventListener("click", replaceWithOfferedPlan);
+  // The browser sends "cancel" for Escape in a modal dialog.
+  elements.receiveDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    elements.receiveDialog.querySelector("button:not([hidden])").click();
+  });
+  // A press on the backdrop (or the dialog's own edge) counts as one on the dialog itself, and would
+  // take the focus off its button.
+  elements.receiveDialog.addEventListener("mousedown", (event) => {
+    if (event.target === elements.receiveDialog) {
+      event.preventDefault();
+    }
+  });
+}
+
+// If the page's address has the mark another app opens it with, waits for that app's plan, or says at
+// once that none arrived when no page opened this one. Otherwise, and in the tutorial (section 17),
+// does nothing, so the page listens for nothing.
+function receivePlanIfAsked() {
+  if (IS_TUTORIAL || window.location.hash !== RECEIVE_PLAN_MARK) {
+    return;
+  }
+  warningsKept = startingWarnings();
+  if (window.opener === null) {
+    stopWithNoPlan();
+    return;
+  }
+  waitForPlan(window.opener);
+}
+
+// The texts the message bar shows as the page has just started, each a warning (a browser copy that
+// can't be read, a newer or damaged stored trash), leaving out that the browser copy was brought back.
+function startingWarnings() {
+  const texts = [...elements.messageBar.querySelectorAll(".message-text, .message-line")];
+  return texts.map((element) => element.textContent).filter((text) => text !== BROUGHT_BACK_MESSAGE);
+}
+
+// Opens the waiting dialog, starts listening, then tells `opener`, the window that opened this tab,
+// that the page is ready. The message is addressed to any origin, since the app may be anywhere and
+// the message says nothing private.
+function waitForPlan(opener) {
+  elements.receiveDialog.showModal();
+  elements.receiveStop.focus();
+  planWait = { opener, timer: window.setTimeout(stopWithNoPlan, PLAN_WAIT_MS) };
+  window.addEventListener("message", receiveMessage);
+  opener.postMessage(readyMessage(), "*");
+}
+
+// Ends the waiting, if the page is waiting, and takes the mark out of the address, so a reload brings
+// back the browser copy as usual.
+function endWaiting() {
+  if (planWait !== null) {
+    window.clearTimeout(planWait.timer);
+    window.removeEventListener("message", receiveMessage);
+    planWait = null;
+  }
+  const address = new URL(window.location.href);
+  address.hash = "";
+  window.history.replaceState(window.history.state, "", address);
+}
+
+// Ends the waiting with no plan: Stop waiting, PLAN_WAIT_MS gone by, or no page to send one.
+function stopWithNoPlan() {
+  endWaiting();
+  closeReceiveDialog(
+    "No plan arrived from the page that opened this tab, so nothing here has changed. " +
+      "Go back and send it again, or save it there as a plan file and use Open.",
+    "error",
+  );
+}
+
+// Acts on a message sent to this tab while waiting. Only a plan message from the window that opened
+// the tab counts, and the first one, good or bad, ends the waiting.
+function receiveMessage(event) {
+  if (event.source !== planWait.opener) {
+    return;
+  }
+  let received;
+  try {
+    received = readPlanMessage(event.data, event.origin, PLAN_SENDERS);
+  } catch (error) {
+    endWaiting();
+    closeReceiveDialog(`The plan sent to this tab can't be opened: ${error.message}`, "error");
+    return;
+  }
+  if (received !== null) {
+    endWaiting();
+    takeReceivedPlan(received);
+  }
+}
+
+// Opens a received plan, { sender, name, text } (readPlanMessage), or asks first if that would
+// replace something, or says why it isn't opened.
+function takeReceivedPlan({ sender, name, text }) {
+  const label = `${name} from ${sender}`;
+  let plan;
+  try {
+    plan = planFromText(text);
+  } catch (error) {
+    closeReceiveDialog(`${label}: ${error.message}`, "error");
+    return;
+  }
+  // First, since the page shows an empty plan while the unreadable copy is still stored.
+  if (unreadableCopyReason !== null) {
+    askAboutUnreadableCopy(plan, label);
+  } else if (isPlanShown(plan)) {
+    closeReceiveDialog(`${label} is the plan already here.`, "note");
+  } else if (isPlanShown(emptyPlan().plan)) {
+    openReceivedPlan(plan, label);
+  } else {
+    askToReplaceShownPlan(plan, label, name);
+  }
+}
+
+// True if `plan` is the same as the plan shown: a plan file of either would hold the same text.
+function isPlanShown(plan) {
+  return planToText(plan, SAVED_BY) === planToText(currentPlan(), SAVED_BY);
+}
+
+// Asks before a received plan overwrites a browser copy that couldn't be read, which Undo couldn't
+// bring back.
+function askAboutUnreadableCopy(plan, label) {
+  planOffered = { plan, label, keptMessage: `${label} wasn't opened.` };
+  showReceiveQuestion({
+    heading: "Replace the plan kept in this browser?",
+    text:
+      `This browser keeps a plan that couldn't be brought back. (${unreadableCopyReason}) ` +
+      `Opening ${label} replaces it for good.`,
+  });
+}
+
+// Asks before a received plan, called `name` by its sender, replaces the plan shown.
+function askToReplaceShownPlan(plan, label, name) {
+  planOffered = { plan, label, keptMessage: `Kept the plan you had. ${label} wasn't opened.` };
+  // A plan not named yet has "" for its experiment name.
+  const shownName = currentPlan().experimentName || "with no experiment name";
+  showReceiveQuestion({
+    heading: "Replace the plan you have open?",
+    text: `This browser has a plan open, ${shownName}. Opening ${label} replaces it.`,
+    keepText:
+      "Undo brings it back until this tab is closed or reloaded. " +
+      `To keep it for good, press Cancel, Save it, then send ${name} again.`,
+  });
+}
+
+// Turns the waiting dialog into a question with Cancel, focused, and Replace. `keepText`, if given, is
+// a second paragraph.
+function showReceiveQuestion({ heading, text, keepText = "" }) {
+  elements.receiveHeading.textContent = heading;
+  elements.receiveText.textContent = text;
+  elements.receiveKeepText.textContent = keepText;
+  elements.receiveKeepText.hidden = keepText === "";
+  elements.receiveStop.hidden = true;
+  elements.receiveCancel.hidden = false;
+  elements.receiveReplace.hidden = false;
+  elements.receiveCancel.focus();
+}
+
+// The question's Cancel: keeps what the page has.
+function keepShownPlan() {
+  const { keptMessage } = planOffered;
+  planOffered = null;
+  closeReceiveDialog(keptMessage, "note");
+}
+
+// The question's Replace: opens the plan it asked about.
+function replaceWithOfferedPlan() {
+  const { plan, label } = planOffered;
+  planOffered = null;
+  openReceivedPlan(plan, label);
+}
+
+// Opens a received plan as Open does (showReplacedPlan), `label` naming it in the message.
+function openReceivedPlan(plan, label) {
+  const replacesPlan = !isPlanShown(emptyPlan().plan);
+  showReplacedPlan(plan, stageOrder(plan).at(-1));
+  // The plan has replaced an unreadable browser copy, so there's nothing left to warn about.
+  warningsKept = warningsKept.filter((text) => text !== unreadableCopyMessage(unreadableCopyReason));
+  const undoNote = replacesPlan ? " Undo brings back the plan you had before." : "";
+  closeReceiveDialog(`Opened ${label}.${undoNote}`, "ok");
+}
+
+// Closes the dialog and shows a message of `kind` saying what came of the plan, then the page's
+// starting warnings, which it would otherwise take away unread.
+function closeReceiveDialog(text, kind) {
+  elements.receiveDialog.close();
+  showMessage(text, kind, { notes: warningsKept });
 }
 
 // --- The deck panel (sections 6 and 11) ---
@@ -5291,9 +5521,10 @@ function closeWizard() {
   }
 }
 
-// True if a dialog is open over the page: the transfer table wizard or the stock dialog.
+// True if a dialog is open over the page: the transfer table wizard, the stock dialog or the dialog
+// for receiving a plan.
 function isDialogOpen() {
-  return wizard !== null || stockDialog !== null;
+  return wizard !== null || stockDialog !== null || elements.receiveDialog.open;
 }
 
 // Draws the wizard's dialog: its header, the current step's body and its footer. The focus, if it
@@ -11627,8 +11858,8 @@ function connectKeys() {
   document.addEventListener("keydown", handleKey);
 }
 
-// Acts on one key press (section 12). While the transfer table wizard or the stock dialog is open,
-// none act on the page: the dialog handles its own keys.
+// Acts on one key press (section 12). While the transfer table wizard, the stock dialog or the dialog
+// for receiving a plan is open, none act on the page: the dialog handles its own keys.
 function handleKey(event) {
   if (isDialogOpen()) {
     return;

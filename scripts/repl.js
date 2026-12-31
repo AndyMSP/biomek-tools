@@ -219,6 +219,15 @@ import {
 import { wellMaps } from "../src/tools/transfer-designer/well-maps.js";
 import { runFolder } from "../src/tools/transfer-designer/run-folder.js";
 import {
+  RECEIVE_PLAN_MARK,
+  READY_TYPE,
+  PLAN_TYPE,
+  readyMessage,
+  planMessage,
+  readPlanMessage,
+} from "../src/tools/transfer-designer/plan-handover.js";
+import { PLAN_SENDERS } from "../config/plan-senders.js";
+import {
   emptyTrash,
   addDeleted,
   pasteEntry,
@@ -1147,6 +1156,27 @@ const TOPICS = {
       `planFromText(text.replace('"version": 7', '"version": 8'))`,
       `planFromText(text.replace('"experimentName": "Exp36"', '"experimentName": "Exp 36"'))`,
       'planFromText("not a plan")',
+    ],
+  },
+  "plan-handover": {
+    loaded: {
+      RECEIVE_PLAN_MARK,
+      READY_TYPE,
+      PLAN_TYPE,
+      readyMessage,
+      planMessage,
+      readPlanMessage,
+      PLAN_SENDERS,
+    },
+    examples: [
+      "readyMessage()",
+      "PLAN_SENDERS",
+      'const handedOver = planMessage("Passage 12", planToText(emptyPlan().plan, "repl"))',
+      "handedOver",
+      'readPlanMessage(handedOver, "http://localhost:3000", PLAN_SENDERS)',
+      'planFromText(readPlanMessage(handedOver, "http://localhost:3000", PLAN_SENDERS).text).components',
+      'readPlanMessage(handedOver, "https://passager.example.org", PLAN_SENDERS)',
+      'planMessage(" Passage 12", "a plan\'s text")',
     ],
   },
   "build-version": {

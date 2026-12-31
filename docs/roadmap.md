@@ -624,6 +624,17 @@ Last updated: 2026-12-31
   (#162, 2026-12-31)**: `run-folder` (code, tests, REPL topic) and the page using it; the
   specifications and the build each reviewed by a separate agent, and the run folders compared with
   `main`'s in headless Chrome. Still to check by Andy.
+- **Receiving a plan from another app** (Andy, 2026-12-31; item 39, below; ADR 0028, Proposed): Andy's
+  Passager app can open the Transfer Designer with a plan loaded, handed over from tab to tab.
+  **Specified** (Draft, 2026-12-31, hands-off workflow): `plan-handover.md`, new, with
+  `config/plan-senders.js`; `transfer-designer-page.md` (sections 2, 4, 5, 12, 14, 15, 16 and 17). No
+  Biomek file, record or plan file changes. **Built (#164, 2026-12-31)**: `plan-handover` (code, tests,
+  REPL topic), the page, and a browser walk-through, `tests/browser/receive.walk.js`; the specifications
+  and the build each reviewed by a separate agent. In Chrome, the example in `plan-handover.md`, run at
+  `http://localhost:3000`, opened a plan in the page at the website's address (answered with the built
+  file, not the live site), and the browser's history held no plan; run from two other addresses, it opened
+  too. Still to check by Andy: the box's
+  wording, then the real thing with Passager.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1600,6 +1611,13 @@ added on 2026-10-28 (Andy).
 38. **The website shows the latest tool** (Andy, 2026-12-31): GitHub Pages shows the Transfer Designer
     from the latest `main`, published by each merge and never from another branch, with the tutorial at
     `/tutorial/` (ADR 0027). It changes no page and no Biomek file.
+39. **Receiving a plan from another app** (Andy, 2026-12-31; hands-off workflow): a button in Andy's
+    Passager app opens the Transfer Designer in a new tab with a passage's plan loaded. Andy chose
+    handing it over window to window, not inside the link, so the plan stays out of the browser's history
+    (ADR 0028). The app may be at any address (Andy, 2026-12-31); the Transfer Designer shows where a
+    plan came from, and asks before replacing one. Passager's button is made in
+    Passager, once this is on `main`, and Andy then tests the two together. It changes no Biomek file,
+    record or plan file.
 
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
@@ -1670,7 +1688,9 @@ final Biomek runs, so they test the files as they will be:
     which use GP_v2.
 28. The run's folder in a logic module (item 37), added on 2026-12-31: specifications, then build. It
     changes no Biomek files or plan files, so it needn't come before the final runs.
-29. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
+29. Receiving a plan from another app (item 39), added on 2026-12-31: specifications, then build. It
+    changes no Biomek files or plan files, so it needn't come before the final runs.
+30. The release: `CHANGELOG.md`, README, `npm run build`, the tag `v0.2.0` and a GitHub Release.
 
 **Later** (after v0.2.0):
 - **Moving a randomization's stages inside it** (Andy, 2026-11-05: skipped for now): dragging a
@@ -1739,6 +1759,11 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **Several Transfer Designer tabs share one browser copy** (2026-12-31, #164's review): each tab writes
+  its own plan over the copy at every edit, so the last tab edited wins. It has always been so (ADR
+  0010), but each plan received from another app opens one more tab, so it will happen more often. Nothing
+  shown in a tab is lost while the tab stays open. Doing it properly: notice the copy was changed by
+  another tab and say so, or keep a copy per tab. Left to keep #164 to its topic.
 - **The page words a stage's name itself** (2026-12-31, #162's review): `stageLabel` in
   `transfer-designer-page.js` gives the same words as `stageNamedInText` in `transfer-designer.js`,
   exported since #162. Doing it properly: use `stageNamedInText` and remove `stageLabel`. Left to keep
