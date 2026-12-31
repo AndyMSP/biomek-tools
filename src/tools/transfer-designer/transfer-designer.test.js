@@ -43,6 +43,8 @@ import {
   modeSettings,
   modeOf,
   stageOrder,
+  stageNamed,
+  stageNamedInText,
   addStage,
   addMixStep,
   addStageWithNewTips,
@@ -1056,6 +1058,14 @@ describe("transfer-designer", () => {
     assert.throws(() => addStage(planWithStages(1), "9"), {
       message: `There's no stage "9" to add a stage before.`,
     });
+  });
+
+  // --- Naming a stage (2026-12-31) ---
+
+  test("stageNamed and stageNamedInText name a stage by its place and name", () => {
+    const plan = renameStage(planWithStages(2), "2", "Mix plate");
+    assert.equal(stageNamed(plan, "2"), "Stage 2, “Mix plate”");
+    assert.equal(stageNamedInText(plan, "2"), "stage 2, “Mix plate”");
   });
 
   // --- Adding in a tip group of its own: addStageWithNewTips and addMixStepWithNewTips ---
