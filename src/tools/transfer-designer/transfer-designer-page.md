@@ -687,6 +687,11 @@ browser copy brought back and drawn.
    While waiting it stays, so a reload waits again (an app that has already sent its plan may not send
    it twice; then the no-plan message shows).
 
+**What the page had to say as it started isn't lost.** The message that the browser copy couldn't be
+read, and the note about a newer or damaged stored trash (section 4), are shown again after whichever message ends
+the above, each on a line of its own in the same bar. The browser copy's isn't repeated once a plan has been
+opened over it. `Brought back the plan you were working on in this browser.` isn't repeated either.
+
 The dialog is the browser's own modal `<dialog>` (`showModal`), so the page behind can't be reached by
 mouse or Tab. **Escape** does what its first button does (`Stop waiting` or `Cancel`). No other key
 acts on the page while it's open. A press on its backdrop does nothing. Focus goes to nothing in
@@ -3685,7 +3690,9 @@ checks:
 - a good plan from another window than the opener, at the listed origin (an iframe in the stand-in,
   whose own script posts to the tab the stand-in opened): ignored, and the opener's plan accepted after it;
 - over a browser copy that can't be read (put in storage before the page opens): its question; `Cancel`,
-  and no plan arriving, leave the stored text as it was; `Replace` opens the plan;
+  and no plan arriving, leave the stored text as it was, with the unreadable copy's message on a line
+  after theirs; `Replace` opens the plan, without that line;
+- with a stored trash of a newer version: its note on a line after the message;
 - opened with the mark and no opener: the no-plan message at once, no dialog, the mark gone;
 - opened by the stand-in without the mark: no ready message, and a plan sent is ignored;
 - the page throws no error.

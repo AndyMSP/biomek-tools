@@ -1752,6 +1752,11 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **Several Transfer Designer tabs share one browser copy** (2026-12-31, #164's review): each tab writes
+  its own plan over the copy at every edit, so the last tab edited wins. It has always been so (ADR
+  0010), but each plan received from another app opens one more tab, so it will happen more often. Nothing
+  shown in a tab is lost while the tab stays open. Doing it properly: notice the copy was changed by
+  another tab and say so, or keep a copy per tab. Left to keep #164 to its topic.
 - **The page words a stage's name itself** (2026-12-31, #162's review): `stageLabel` in
   `transfer-designer-page.js` gives the same words as `stageNamedInText` in `transfer-designer.js`,
   exported since #162. Doing it properly: use `stageNamedInText` and remove `stageLabel`. Left to keep
