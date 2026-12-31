@@ -27,7 +27,7 @@ npm run test:browser
 ```
 This runs every browser walk-through in `tests/browser/` (each `*.walk.js` file), one after another,
 in headless Chrome (a real browser with no window on screen). Together they take about 4 minutes, so
-they aren't part of `npm test` or the build; nothing runs them automatically. There are two:
+they aren't part of `npm test` or the build; nothing runs them automatically. There are three:
 
 - **The tutorials** (`tests/browser/tutorial.walk.js`; `src/tools/tutorial/tutorial-page.md`,
   section 9): it opens the built tutorial file and does every step of every tutorial as a user
@@ -39,8 +39,13 @@ they aren't part of `npm test` or the build; nothing runs them automatically. Th
   `src/tools/transfer-designer/transfer-designer-page.md`, section 16): it opens the built Transfer
   Designer, deletes, cuts and restores, and checks the page against the logic. To run only this one:
   `node tests/browser/delete.walk.js`, and add `--only "<name>"` for only the checks with that name.
+- **Receiving a plan from another app** (`tests/browser/receive.walk.js`;
+  `src/tools/transfer-designer/transfer-designer-page.md`, section 16): it serves the built Transfer
+  Designer and a small stand-in for the sending app, hands plans over from one to the other, and
+  checks what the page shows and keeps. To run only this one: `node tests/browser/receive.walk.js`,
+  with `--only "<name>"` as above, and `--shots` to save pictures of its dialog in `dist/walk-shots/`.
 
-Both use Playwright and build first if `dist/` has no built file. They use Google Chrome if it's
+All three use Playwright and build first if `dist/` has no built file. They use Google Chrome if it's
 installed; otherwise run `npx playwright install chromium` once, to get Playwright's own browser.
 
 ## Trying out the modules
