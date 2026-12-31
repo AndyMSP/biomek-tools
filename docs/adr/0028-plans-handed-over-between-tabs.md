@@ -28,9 +28,10 @@ file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md
 
 - **An app may be at any address** (Andy, 2026-12-31: "I'd like it to work from anywhere"), but only the
   page that opened the tab is listened to. Known apps (`config/plan-senders.js`; Passager at
-  `http://localhost:3000`) are called by name. For any other address, the user is shown the address the
-  browser says the plan came from and asked before it opens. A list of the only addresses accepted was
-  specified first and dropped: each new address would have needed a merge.
+  `http://localhost:3000`) are called by name, and any other by the address the browser says the plan
+  came from, so the page always shows where a plan came from. Two safeguards were specified first and
+  dropped (Andy, 2026-12-31): accepting only listed addresses, since each new one would need a merge, and
+  a question before opening a plan from an unknown one, since the risk is too small for it (below).
 - **The app must address the plan to the Transfer Designer's website only**, so if another page is
   in the tab, the browser doesn't deliver it.
 - **A plan already here is never replaced without asking.**
@@ -42,8 +43,8 @@ file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md
   Transfer Designer's browser copy, like any plan (ADR 0010).
 - It needs a browser that lets the app open a tab connected to it. A claude.ai artifact's viewer isn't
   expected to: its guide says `window.open` fails for most viewers. There, the plan file and Open remain.
-- Any website can open the Transfer Designer and offer it a plan. The most it can do is show the
-  question with its own address, and a plan is checked like any file. Knowing `http://localhost:3000`
-  trusts whatever runs at that address on the user's own computer.
+- Any website can open the Transfer Designer and offer it a plan. It can't read
+  anything, the plan is checked like any file, and one already open isn't replaced without asking. What's left
+  is a user taking such a plan for their own, which the address in the message guards against.
 - The messages are now a contract with another app: changing them means changing both.
 - Changes made in the Transfer Designer don't go back to the app.
