@@ -1,7 +1,7 @@
 // well-maps.js — makes each randomization's well map: a CSV file listing, for every well the
 // randomization filled from one of its sources, the plate, the well and which source it got, one
 // row per well, for data analysis (sorting, filtering and looking up plate-reader results in Excel).
-// The page puts each in the Records folder of the run's zip (ADR 0020), named after its
+// run-folder.js puts each in the Records folder of the run's folder (ADR 0020), named after its
 // randomization.
 //
 // Wells filled from the filler aren't listed: the map holds the wells compared in the analysis
