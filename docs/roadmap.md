@@ -628,7 +628,12 @@ Last updated: 2026-12-31
   Passager app can open the Transfer Designer with a plan loaded, handed over from tab to tab.
   **Specified** (Draft, 2026-12-31, hands-off workflow): `plan-handover.md`, new, with
   `config/plan-senders.js`; `transfer-designer-page.md` (sections 2, 4, 5, 12, 14, 15, 16 and 17). No
-  Biomek file, record or plan file changes.
+  Biomek file, record or plan file changes. **Built (#164, 2026-12-31)**: `plan-handover` (code, tests,
+  REPL topic), the page, and a browser walk-through, `tests/browser/receive.walk.js`; the specifications
+  and the build each reviewed by a separate agent. In Chrome, the example in `plan-handover.md`, run at
+  `http://localhost:3000`, opened a plan in the page at the website's address (answered with the built
+  file, not the live site), and the browser's history held no plan. Still to check by Andy: the box's
+  wording, then the real thing with Passager.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
