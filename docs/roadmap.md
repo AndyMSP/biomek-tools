@@ -620,8 +620,10 @@ Last updated: 2026-12-31
   step that adds the `Records` folder to a run moves out of the transfer designer's page into
   `run-folder`, so other tools can use it. **Specified** (Draft, 2026-12-31, hands-off workflow):
   `run-folder.md`, new; `transfer-designer-page.md` (sections 5, 6, 14 and 16); `stageNamedInText`
-  exported (`transfer-designer.md`). No Biomek file, record or plan file changes. To be
-  built from these specifications.
+  exported (`transfer-designer.md`). No Biomek file, record or plan file changes. **Built
+  (#162, 2026-12-31)**: `run-folder` (code, tests, REPL topic) and the page using it; the
+  specifications and the build each reviewed by a separate agent, and the run folders compared with
+  `main`'s in headless Chrome. Still to check by Andy.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 
 ## v0.2.0: the transfer designer, for Exp36
@@ -1734,6 +1736,10 @@ final Biomek runs, so they test the files as they will be:
   2026-10-25, when the column was made to scroll on its own).
 
 ## Technical debt
+- **The page words a stage's name itself** (2026-12-31, #162's review): `stageLabel` in
+  `transfer-designer-page.js` gives the same words as `stageNamedInText` in `transfer-designer.js`,
+  exported since #162. Doing it properly: use `stageNamedInText` and remove `stageLabel`. Left to keep
+  #162 to its topic.
 - **No volume check for T type mix steps** (Andy, 2026-12-28; roadmap item 36, decision 7d). What
   is done: a T1 to T5 mix step only refuses an empty well; the designer doesn't know how much each
   T technique aspirates, so a well holding less than that passes and could fail on the Biomek. Why:

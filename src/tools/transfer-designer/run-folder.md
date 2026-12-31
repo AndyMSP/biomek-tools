@@ -148,7 +148,8 @@ and build expected names from `config/records.js` (CLAUDE.md, "Tests follow conf
 - An out-of-date randomization in a plan with no experiment name: the out-of-date message, not the
   file writer's.
 - A plan with no experiment name, and a timestamp that isn't a date: the file writer's messages.
-- A `savedBy` of `""`: `planToText`'s message.
+- A `savedBy` of `""`: `planToText`'s message. In a plan with no experiment name: the file writer's
+  message, not `planToText`'s.
 
 **The configuration** (moved from the page's tests, unchanged)
 - `PLAN_FILE_SUFFIX` is text ending `.json`; a 40-character experiment name's folder name

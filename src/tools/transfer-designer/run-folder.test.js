@@ -337,6 +337,13 @@ describe("run-folder", () => {
     });
   });
 
+  test("the file writer's checks come before savedBy's", () => {
+    const unnamed = setExperimentName(basePlan(), "");
+    assert.throws(() => runFolder(unnamed, TIMESTAMP, ""), {
+      message: messageOf(() => writeRunFiles(unnamed, TIMESTAMP)),
+    });
+  });
+
   // --- Configuration: PLAN_FILE_SUFFIX in config/records.js ---
 
   test("PLAN_FILE_SUFFIX is text ending .json", () => {
