@@ -204,6 +204,9 @@ const STORAGE_PREFIX = IS_TUTORIAL ? "biomek-tools transfer designer tutorial" :
 // The key the browser copy of the plan is stored under, in the browser's local storage (section 5).
 const STORAGE_KEY = `${STORAGE_PREFIX}: plan`;
 
+// The message when the page opens with the browser copy brought back (section 5).
+const BROUGHT_BACK_MESSAGE = "Brought back the plan you were working on in this browser.";
+
 // The key the Biomek files box's Save as choice is stored under, in the browser's local storage, as
 // the text "folder" or "zip" (section 5). Not used by the tutorial (section 17).
 const SAVE_AS_KEY = `${STORAGE_PREFIX}: save as`;
@@ -561,6 +564,10 @@ let trashDrag = null;
 // "Receiving a plan").
 let unreadableCopyReason = null;
 
+// What the page had to say as it started, to show again after the message that ends receiving a plan
+// (section 5, "Receiving a plan"): the texts of startingWarnings().
+let warningsKept = [];
+
 // The wait for a plan from the app that opened this tab (section 5, "Receiving a plan"), or null when
 // not waiting: { opener, timer }, the window that opened the tab and the timer that ends the wait.
 let planWait = null;
@@ -681,18 +688,19 @@ function startFromBrowserCopy() {
     history = new PlanHistory({ plan: copy.plan, open: stageOrder(copy.plan).at(-1), trashChange: null });
     bringOutUsedLabware(copy.plan);
     pickFirstComponent(copy.plan);
-    showMessage("Brought back the plan you were working on in this browser.", "note");
+    showMessage(BROUGHT_BACK_MESSAGE, "note");
     return;
   }
   history = new PlanHistory({ plan: emptyPlan().plan, open: START, trashChange: null });
   if (copy.status === "failed") {
     unreadableCopyReason = copy.reason;
-    showMessage(
-      "The plan kept in this browser couldn't be brought back, so here's an empty plan instead. " +
-        `(${copy.reason})`,
-      "error",
-    );
+    showMessage(unreadableCopyMessage(copy.reason), "error");
   }
+}
+
+// The message for a browser copy that can't be read, `reason` being planFromText's message.
+function unreadableCopyMessage(reason) {
+  return `The plan kept in this browser couldn't be brought back, so here's an empty plan instead. (${reason})`;
 }
 
 // Connects the header's buttons (section 5). The experiment's name is connected when it's drawn.
@@ -1770,11 +1778,19 @@ function receivePlanIfAsked() {
   if (IS_TUTORIAL || window.location.hash !== RECEIVE_PLAN_MARK) {
     return;
   }
+  warningsKept = startingWarnings();
   if (window.opener === null) {
     stopWithNoPlan();
     return;
   }
   waitForPlan(window.opener);
+}
+
+// The texts the message bar shows as the page has just started, each a warning (a browser copy that
+// can't be read, a newer or damaged stored trash), leaving out that the browser copy was brought back.
+function startingWarnings() {
+  const texts = [...elements.messageBar.querySelectorAll(".message-text, .message-line")];
+  return texts.map((element) => element.textContent).filter((text) => text !== BROUGHT_BACK_MESSAGE);
 }
 
 // Opens the waiting dialog, starts listening, then tells `opener`, the window that opened this tab,
@@ -1918,14 +1934,17 @@ function replaceWithOfferedPlan() {
 function openReceivedPlan(plan, label) {
   const replacesPlan = !isPlanShown(emptyPlan().plan);
   showReplacedPlan(plan, stageOrder(plan).at(-1));
+  // The plan has replaced an unreadable browser copy, so there's nothing left to warn about.
+  warningsKept = warningsKept.filter((text) => text !== unreadableCopyMessage(unreadableCopyReason));
   const undoNote = replacesPlan ? " Undo brings back the plan you had before." : "";
   closeReceiveDialog(`Opened ${label}.${undoNote}`, "ok");
 }
 
-// Closes the dialog and shows a message of `kind` saying what came of the plan.
+// Closes the dialog and shows a message of `kind` saying what came of the plan, then the page's
+// starting warnings, which it would otherwise take away unread.
 function closeReceiveDialog(text, kind) {
   elements.receiveDialog.close();
-  showMessage(text, kind);
+  showMessage(text, kind, { notes: warningsKept });
 }
 
 // --- The deck panel (sections 6 and 11) ---

@@ -27,6 +27,7 @@ import { DEFAULT_TRANSFER_VOLUME } from "../../config/default-volumes.js";
 import { PLAN_SENDERS, PLAN_WAIT_MS } from "../../config/plan-senders.js";
 import { deleteTestPlan, mixingBoxTestPlan } from "../fixtures/delete-test-plan.js";
 import { planToText, planFromText } from "../../src/tools/transfer-designer/plan-file.js";
+import { emptyTrash, trashToText } from "../../src/tools/transfer-designer/trash.js";
 import {
   RECEIVE_PLAN_MARK,
   planMessage,
@@ -50,6 +51,9 @@ const TAKES_SHOTS = process.argv.includes("--shots");
 
 // The storage name of the designer's browser copy (section 5).
 const PLAN_KEY = "biomek-tools transfer designer: plan";
+
+// The storage name of the designer's trash (section 7).
+const TRASH_KEY = "biomek-tools transfer designer: trash";
 
 // How long to wait before checking that something did NOT happen, in milliseconds: a message between
 // tabs arrives in a few.
@@ -237,6 +241,11 @@ async function message(tab) {
       kind: ["ok", "note", "error"].find((kind) => bar.classList.contains(kind)) ?? null,
     };
   });
+}
+
+// The lines the message bar shows after its message.
+async function messageLines(tab) {
+  return tab.locator("#message-bar .message-line").allTextContents();
 }
 
 // Waits for the dialog to close, then checks the message's text and kind.
@@ -477,6 +486,8 @@ async function checkTimeOut({ context, designer }) {
   const standIn = await openStandIn({ context });
   const tab = await pressAndGetTab(standIn, "#open-only");
   await checkWaiting(tab);
+  await tab.waitForTimeout(PLAN_WAIT_MS / 2);
+  await checkWaiting(tab);
   await tab.waitForFunction(() => !document.getElementById("receive-dialog").open, null, { timeout: PLAN_WAIT_MS + 5000 });
   await checkMessage(tab, NO_PLAN_MESSAGE, "error");
   checkMarkGone(tab, designer);
@@ -534,6 +545,7 @@ async function checkOtherWindow({ context }) {
 async function checkUnreadableCopy({ context, designer }) {
   const unreadable = "{ not a plan";
   const reason = messageOf(() => planFromText(unreadable));
+  const warning = `The plan kept in this browser couldn't be brought back, so here's an empty plan instead. (${reason})`;
   const first = await context.newPage();
   await first.goto(designer.address);
   await first.evaluate(([key, text]) => localStorage.setItem(key, text), [PLAN_KEY, unreadable]);
@@ -543,6 +555,7 @@ async function checkUnreadableCopy({ context, designer }) {
   const stopped = await pressAndGetTab(standIn, "#open-only");
   await stopped.click("#receive-stop");
   await checkMessage(stopped, NO_PLAN_MESSAGE, "error");
+  checkSame(await messageLines(stopped), [warning], "The lines after the no-plan message");
   checkSame(await storedText(stopped), unreadable, "The stored copy after no plan arrived");
 
   // An empty plan too: this question comes before the comparisons of plans.
@@ -553,6 +566,7 @@ async function checkUnreadableCopy({ context, designer }) {
     await shoot(cancelled, "unreadable");
     await cancelled.click("#receive-cancel");
     await checkMessage(cancelled, `${labelOf(sent)} wasn't opened.`, "note");
+    checkSame(await messageLines(cancelled), [warning], "The lines after Cancel's message");
     checkSame(await storedText(cancelled), unreadable, "The stored copy after Cancel");
   }
 
@@ -560,7 +574,21 @@ async function checkUnreadableCopy({ context, designer }) {
   await checkUnreadableQuestion(replaced, reason, FIRST);
   await replaced.click("#receive-replace");
   await checkMessage(replaced, `Opened ${labelOf(FIRST)}.`, "ok");
+  checkSame(await messageLines(replaced), [], "The lines after Replace's message");
   await checkHolds(replaced, FIRST.plan);
+}
+
+// Over a stored trash of a newer version: its note is still shown, on a line after the message.
+async function checkNewerTrash({ context, designer }) {
+  const first = await context.newPage();
+  await first.goto(designer.address);
+  const newer = JSON.stringify({ ...JSON.parse(trashToText(emptyTrash())), version: 999 });
+  await first.evaluate(([key, text]) => localStorage.setItem(key, text), [TRASH_KEY, newer]);
+  await first.close();
+  const tab = await handOver(await openStandIn({ context }), FIRST);
+  await checkMessage(tab, `Opened ${labelOf(FIRST)}.`, "ok");
+  const lines = await messageLines(tab);
+  check(lines.length === 1 && lines[0].includes("newer version"), `The trash's note isn't shown: ${lines}`);
 }
 
 // Checks the question asked before `sent` overwrites a browser copy unreadable for `reason`.
@@ -625,6 +653,7 @@ const CHECKS = [
   ["an unlisted app", checkUnlisted],
   ["another window than the opener", checkOtherWindow],
   ["a browser copy that can't be read", checkUnreadableCopy],
+  ["a stored trash of a newer version", checkNewerTrash],
   ["the mark with no opener", checkNoOpener],
   ["no mark", checkNoMark],
   ["the tutorial", checkTutorial],
