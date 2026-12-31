@@ -252,6 +252,9 @@
 > less than a T type aspirates passes; all Biomek names at the Biomek after 2027-01-02 (decision 7).
 > It becomes Final once built, tested by Andy and run in simulation on GP_v2 with a Non-Contact
 > stage mixing at its source and a T type mix step.
+>
+> **Draft change (2026-12-31, the run's folder, roadmap item 37):** `stageNamedInText` is exported,
+> unchanged, for `run-folder.md`'s messages (sections 4 and 6). It becomes Final once built.
 
 ## 1. Purpose
 `transfer-designer.js` holds the transfer designer's rules: what a **plan** (`docs/glossary.md`) is,
@@ -3146,6 +3149,9 @@ module's other messages do (e.g. `Res1 3`); a tool may show its own wording inst
 Each becomes at least one unit test in `transfer-designer.test.js`, inside
 `describe("transfer-designer", …)`. Each row of section 5 has at least one test, and so does each
 order of checks.
+
+**Naming a stage** (2026-12-31): for a plan's second stage named `Mix plate`, `stageNamed` gives
+`Stage 2, “Mix plate”` and `stageNamedInText` gives `stage 2, “Mix plate”`.
 
 **Configuration**
 - `config/pipetting-modes.js`: each mode's properties are exactly `name`, `technique`,

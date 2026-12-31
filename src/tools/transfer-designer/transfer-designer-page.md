@@ -281,8 +281,8 @@
 > types' aspirate volumes not yet known (roadmap, "Technical debt"). They become Final once built
 > and tested by Andy.
 
-> **Draft changes (2026-12-31, the run's folder in a logic module, roadmap item 37; sections 5, 14
-> and 16):** what the page did itself to put a run's folder together (which files go in `Records`,
+> **Draft changes (2026-12-31, the run's folder in a logic module, roadmap item 37; sections 5, 6,
+> 14 and 16):** what the page did itself to put a run's folder together (which files go in `Records`,
 > the plan file's name there, and refusing a plan with an out-of-date part) moves to
 > `run-folder.md`, so the page has no rules about plans, as section 1 says, and other tools can use
 > it. Nothing visible changes, nor any file written. Written in the hands-off workflow, so the
@@ -503,8 +503,8 @@ The time is fixed when the box opens, so the name it shows is the name Write fil
 folder"), or, with Zip file chosen, and always when built as the tutorial (section 17), as a zip.
 With Zip file it builds one zip with `zipFiles` (`zip.md`) from `runFolder`'s `entries`, unchanged and
 in their order (`run-folder.md`, section 3): the Biomek's files under the folder, then the labware
-sheet, the plan file and each well map in its `Records` folder, all dated with the same moment. The
-Biomek's own files are exactly as before (ADR 0020).
+sheet, the plan file and each well map in its `Records` folder, all dated with the same moment (the page
+keeps `now` with the run, and gives it to `zipFiles`). The Biomek's own files are exactly as before (ADR 0020).
 
 **The plan file in the Records folder** (Andy, 2026-11-08): exactly the text Save would write for
 the plan the box worked out its files from, since the page gives `runFolder` its own
@@ -641,8 +641,9 @@ the dead volume, an overdraw or an overfill, including a well that starts over i
 (`isMixingBoxOutOfDate`; 2026-11-11), and each stage with a mix problem. Since that check
 reruns each randomization on a copy (and reads each transfer table again), the page works it out
 once per plan (after each edit, undo or
-redo) and reuses it for the headings, the problem count, the card and the Biomek files box
-(`stagesWithMixProblem`).
+redo) and reuses it for the headings, the problem count and the card
+(`stagesWithMixProblem`). The Biomek files box doesn't use it: `runFolder` checks for itself, once,
+as the box opens (`run-folder.md`, section 5; 2026-12-31).
 
 **Copying the deck** (Andy, 2026-11-06; `transfer-designer.md`, "Copied decks"). Two action
 buttons, like `Move wells`, side by side: `Copy deck` and `Paste deck` (Andy, 2026-11-06: two

@@ -619,7 +619,7 @@ Last updated: 2026-12-31
 - **The run's folder in a logic module** (Andy, 2026-12-31; item 37, below; ADR 0020 amended): the
   step that adds the `Records` folder to a run moves out of the transfer designer's page into
   `run-folder`, so other tools can use it. **Specified** (Draft, 2026-12-31, hands-off workflow):
-  `run-folder.md`, new; `transfer-designer-page.md` (sections 5, 14 and 16); `stageNamedInText`
+  `run-folder.md`, new; `transfer-designer-page.md` (sections 5, 6, 14 and 16); `stageNamedInText`
   exported (`transfer-designer.md`). No Biomek file, record or plan file changes. To be
   built from these specifications.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.

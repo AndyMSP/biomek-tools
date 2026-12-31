@@ -78,7 +78,13 @@ doesn't change.
 ### Configuration
 It uses `RECORDS_FOLDER` and `PLAN_FILE_SUFFIX` from `config/records.js` (`labware-sheet.md`,
 section 4). This module's tests check `PLAN_FILE_SUFFIX`, moved from the page's tests, as this
-module is now what uses it. The comment beside it in `config/records.js` names this specification.
+module is now what uses it.
+
+Comments that say the page does this work change with it: the header comments of
+`config/records.js` (which names this specification and this module's tests for `PLAN_FILE_SUFFIX`),
+`transfer-designer-page.test.js` (it no longer checks `PLAN_FILE_SUFFIX`), `well-maps.js` ("The page
+puts each…") and `transfer-designer-page.js` (the modules it uses for the Biomek files), and the
+page's comment on its once-per-plan out-of-date results, which the Biomek files box no longer uses.
 
 ### The REPL
 `scripts/repl.js` gains a topic, `run-folder`, with `runFolder` and a small plan with an experiment
@@ -103,8 +109,7 @@ files.
    | transfer table | `A transfer table (at stage 3, “Media”) is out of date: open it and press Update.` |
    | mixing box | `A mixing box (at stage 7, “Mix 1 of 3”) is out of date: open it and press Update.` |
 
-   The stage is named with `stageNamedInText` (`transfer-designer.md`), whose words these are. The
-   messages are word for word those the page showed before this module.
+   The stage is named with `stageNamedInText` (`transfer-designer.md`), whose words these are.
 2. **The file writer's refusals**, unchanged (`file-writer.md`, section 5): the timestamp, then the
    plan.
 3. **`savedBy` isn't a name**: `planToText`'s message, unchanged. (The labware sheet's own checks
@@ -125,15 +130,19 @@ and build expected names from `config/records.js` (CLAUDE.md, "Tests follow conf
 - `entries` has `files.length + records.length` entries, in order, with the texts unchanged and the
   names under `<folderName>/` and `<folderName>/<RECORDS_FOLDER>/`.
 - `zipFiles(entries, timestamp)` accepts the entries.
-- `planFromText` opens the plan file, with the same experiment name and transfers; its `savedBy` is the
-  one given, and two different ones give plan files that differ only there, with every other file the
+- `planFromText` opens the plan file, with the same experiment name, and transfers with the same
+  source, destination and volume in stages at the same places in the stage order (opening renumbers
+  stage IDs, so IDs aren't compared). Its `savedBy`, read with `JSON.parse`, is the one given, and two
+  different ones give plan files that differ only there, with every other file the
   same.
 - The plan is unchanged afterwards; calling twice gives equal results.
 
 **Refusing**
 - An out-of-date randomization, transfer table and mixing box, each alone: its message in section 5.
+  Each box holds at least two stages, in different tip groups, and comes after another stage, so its
+  first stage is neither the plan's first nor the box's last.
 - An out-of-date mixing box above an out-of-date randomization: the mixing box is named; the other way
-  round, the randomization.
+  round, the randomization. The same for a transfer table and a randomization.
 - A randomization that hasn't run isn't out of date (`isRandomizationOutOfDate`) and doesn't refuse the
   plan.
 - An out-of-date randomization in a plan with no experiment name: the out-of-date message, not the
