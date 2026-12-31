@@ -26,8 +26,11 @@ Two ways were compared:
 mark, `#receive-plan`; the Transfer Designer says it's ready; the app sends the plan as a plan
 file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md` gives the messages.
 
-- **Only listed apps are listened to** (`config/plan-senders.js`), by the address the browser says
-  a message came from, and only the page that opened the tab.
+- **An app may be at any address** (Andy, 2026-12-31: "I'd like it to work from anywhere"), but only the
+  page that opened the tab is listened to. Known apps (`config/plan-senders.js`; Passager at
+  `http://localhost:3000`) are called by name. For any other address, the user is shown the address the
+  browser says the plan came from and asked before it opens. A list of the only addresses accepted was
+  specified first and dropped: each new address would have needed a merge.
 - **The app must address the plan to the Transfer Designer's website only**, so if another page is
   in the tab, the browser doesn't deliver it.
 - **A plan already here is never replaced without asking.**
@@ -37,10 +40,10 @@ file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md
 ## Consequences
 - The plan isn't uploaded, saved as a file or kept in the browser's history. Once opened, it's in the
   Transfer Designer's browser copy, like any plan (ADR 0010).
-- It doesn't work from a published preview of the app, whose address isn't listed and which the
-  viewer doesn't let open a connected tab, nor with a Transfer Designer opened as a file on the
-  computer.
-- Listing `http://localhost:3000` trusts whatever runs at that address on the user's own computer.
-  The most it could do is offer a plan, which is checked like any file.
+- It needs a browser that lets the app open a tab connected to it. A claude.ai artifact's viewer isn't
+  expected to: its guide says `window.open` fails for most viewers. There, the plan file and Open remain.
+- Any website can open the Transfer Designer and offer it a plan. The most it can do is show the
+  question with its own address, and a plan is checked like any file. Knowing `http://localhost:3000`
+  trusts whatever runs at that address on the user's own computer.
 - The messages are now a contract with another app: changing them means changing both.
 - Changes made in the Transfer Designer don't go back to the app.

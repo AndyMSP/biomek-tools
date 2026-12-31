@@ -42,8 +42,9 @@ function openInDesigner(name, planText) {
   knows the plan by, e.g. `Passage 12`. Both must be ready before the click.
 - Don't open the tab with `noopener` or `noreferrer`, or from a page served with the header
   `Cross-Origin-Opener-Policy: same-origin`: they cut the connection between the tabs.
-- The app's origin must be listed in `config/plan-senders.js`, exactly: `http://127.0.0.1:3000` isn't
-  `http://localhost:3000`.
+- The app may be at any address (Andy, 2026-12-31). One listed in `config/plan-senders.js`, exactly, is
+  called by its name; for any other the caller learns the address, to ask the user
+  (`transfer-designer-page.md`, section 5). `http://127.0.0.1:3000` isn't `http://localhost:3000`.
 
 ## 3. Interface
 | Export | What it is |
@@ -56,29 +57,32 @@ function openInDesigner(name, planText) {
 | `readPlanMessage(data, origin, senders)` | the plan message's contents, or `null` if the message isn't one (below) |
 
 `readPlanMessage` takes a message's data, the origin the browser says it came from, and the list of
-senders (`PLAN_SENDERS`' form). It returns:
-- `null`, if no sender has exactly that `origin`, or `data` isn't an object, or its `type` isn't
-  `PLAN_TYPE`: the message isn't for it. Browser extensions and developer tools send messages of
-  their own, so this isn't an error;
-- otherwise `{ sender, name, text }`, `sender` being the sender's `name`, after the checks of
-  section 4. Other properties of `data` are ignored.
+known senders (`PLAN_SENDERS`' form). It returns:
+- `null`, if `data` isn't an object, or its `type` isn't `PLAN_TYPE`: the message isn't for it. Browser
+  extensions and developer tools send messages of their own, so this isn't an error;
+- otherwise `{ sender, isKnown, name, text }`, after the checks of section 4. If a known sender has
+  exactly that `origin`, `isKnown` is `true` and `sender` its `name`. Otherwise `isKnown` is `false` and
+  `sender` is the origin itself, e.g. `https://passager.example.org`, or `a page with no address` for
+  the origin `"null"`, which is what browsers give for a page opened from a file and some embedded
+  pages. Only the browser's word is used for who sent it: other properties of `data`, such as a
+  sender's name, are ignored.
 
 It doesn't check that `text` is a plan: the caller gives it to `planFromText`. It can't see which
 window sent the message, so the caller checks that itself.
 
 ### Configuration
 `config/plan-senders.js` (data only, ADR 0009) exports:
-- `PLAN_SENDERS`: the apps whose plans are accepted, each `{ name, origin }`:
+- `PLAN_SENDERS`: the apps known by name, whose plans open without a question about who sent them, each `{ name, origin }`:
   `{ name: "Passager", origin: "http://localhost:3000" }` (Andy, 2026-12-31).
 - `PLAN_WAIT_MS` (`10000`): how long, in milliseconds, the page waits for a plan. Claude's choice: a
   local app answers in well under a second, and 10 seconds allows for a slow computer.
 
 ### The REPL
 `scripts/repl.js` gains a topic, `plan-handover`, with the module's functions, `PLAN_SENDERS`, and
-examples: a plan message built, read from Passager's origin, and read from an unlisted one (`null`).
+examples: a plan message built, read from Passager's origin, and read from an unknown one.
 
 ## 4. Validation and errors
-`planMessage`, and `readPlanMessage` for a plan message from a listed sender, throw on the first
+`planMessage`, and `readPlanMessage` for a plan message, throw on the first
 problem, in this order:
 1. `name` fails `checkName(name, "name of the plan handed over")` (`input-checks.md`): its message.
 2. `text` isn't text (a string): `The plan handed over must be text, but got <the value>.`, the value
@@ -88,14 +92,17 @@ problem, in this order:
 In `plan-handover.test.js`, inside `describe("plan-handover", …)`:
 - the three constants' exact values, since another app relies on them;
 - `readyMessage()` and `planMessage(…)`: exactly the objects above;
-- a `planMessage` read back from each listed sender's origin gives its `sender`, `name` and `text`;
+- a `planMessage` read back from each known sender's origin gives its `sender`, `name` and `text`, and
+  `isKnown` `true`;
+- read from an unknown origin, `isKnown` is `false` and `sender` the origin: another site; a known origin
+  with another port, `https` for `http`, or a `/` at the end; any origin with an empty list; and
+  `"null"`, giving `a page with no address`;
 - a real plan's `planToText` handed over and opened with `planFromText` gives the same `planToText`;
-- `null` for: an unlisted origin; a listed origin with another port, `https` for `http`, or a `/` at
-  the end; an empty list; data that's `null`, `undefined`, text, a number or a list; no `type`; and
+- `null`, from a known and an unknown origin, for: data that's `null`, `undefined`, text, a number or a list; no `type`; and
   `READY_TYPE`;
-- extra properties are ignored;
-- each error of section 4, from both functions, and a bad `name` reported before a bad `text`; no
-  error for the same data from an unlisted origin (`null`);
+- extra properties are ignored, `sender` and `isKnown` in the data among them;
+- each error of section 4, from both functions, and a bad `name` reported before a bad `text`, from
+  a known and an unknown origin;
 - `config/plan-senders.js`: at least one sender; each `name` passes `checkName`; each `origin` equals
   `new URL(origin).origin` and starts with `http://` or `https://`; no origin or name repeated;
   `PLAN_WAIT_MS` a whole number of at least 1.

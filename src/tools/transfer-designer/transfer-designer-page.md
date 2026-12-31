@@ -289,8 +289,8 @@
 > choices made for Andy are listed in its pull request. They become Final once built and tested by Andy.
 
 > **Draft changes (2026-12-31, receiving a plan from another app, roadmap item 39; ADR 0028; sections
-> 2, 4, 5, 12, 14, 15, 16 and 17):** opened by a listed app with a mark in its address, the page
-> waits for that app's plan and opens it, asking before it replaces one. Opened any other way,
+> 2, 4, 5, 12, 14, 15, 16 and 17):** opened by another app with a mark in its address, the page
+> waits for that app's plan and opens it, asking before it replaces one, or if it doesn't know the app. Opened any other way,
 > nothing changes. Written in the hands-off workflow, so the choices made for Andy are listed in its
 > pull request. They become Final once built and tested by Andy.
 
@@ -646,8 +646,8 @@ browser copy brought back and drawn.
 2. **Waiting.** A dialog covers the page, so nothing can be edited meanwhile and the plan behind it
    isn't taken for the one being sent: heading `Waiting for the plan…`, text `The page that opened
    this tab is sending it.`, and one button, `Stop waiting`, focused. The page starts listening, then
-   sends `readyMessage()` to `window.opener` once for each of `PLAN_SENDERS`, addressed to that
-   sender's origin (the browser delivers only the one that matches).
+   sends `readyMessage()` to `window.opener` once, addressed to any origin (`"*"`), since the app may be
+   anywhere (Andy, 2026-12-31) and the message says nothing private.
 3. **Only the opener counts.** A message whose `source` isn't `window.opener` is ignored, as is one
    `readPlanMessage` gives `null` for. The first plan message, good or bad, ends the waiting: the
    page stops listening and the timer stops, so a second one does nothing.
@@ -665,8 +665,11 @@ browser copy brought back and drawn.
      replaces it for good.`, with the buttons, and what they do, as below. **Cancel** leaves the stored
      copy as it is, its message then being `<name> from <sender> wasn't opened.` (note).
      This case is decided before the two that compare plans (the plan already here, and an empty plan).
-   - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): the
-     plan is opened, as below, without asking.
+   - **The page holds an empty plan** (`planToText` gives the same text as for `emptyPlan()`'s plan): from a
+     known sender (`isKnown`), the plan is opened, as below, without asking. From any other, the page
+     asks: heading `Open this plan?`, text `<name> was sent from an address this page doesn't know.`, then the
+     unknown sender's paragraph (below). Buttons `Cancel`, focused, and `Open` in the place and look of
+     `Replace`, doing what it does. Cancel's message: `<name> from <sender> wasn't opened.` (note).
    - **Otherwise the page asks**, in the same dialog: heading `Replace the plan you have open?`, text
      `This browser has a plan open, <experiment name>. Opening <name> from <sender> replaces it.`
      (without a name: `This browser has a plan open, with no experiment name. Opening …`), and a second
@@ -674,6 +677,11 @@ browser copy brought back and drawn.
      it, then send <name> again.` Buttons `Cancel`, focused, and `Replace` (the main action's look).
      **Replace** opens the plan. **Cancel** closes the dialog; message `Kept the plan you had. <name>
      from <sender> wasn't opened.` (note).
+
+   **An unknown sender's paragraph.** In every question above, when the sender isn't known, one more
+   paragraph comes last, so any website that opens the page can't slip a plan in unnoticed: `It came from
+   <sender>. Open it only if you just sent it from there.`, with `<sender>` in bold. This is the address the
+   browser gives, not one the message claims.
 
    **Opening it** replaces the plan shown exactly as Open does: one undoable edit, its last stage open,
    the labware it uses out, its first component picked, the browser copy stored. Message `Opened
@@ -2912,8 +2920,8 @@ Files in `config/` (ADR 0009), each data only, with comments saying where the va
   what uses it; the file writer's tests go on checking `BASE_FOLDER`. The file's header comment
   says so, with the value's source (Andy, 2026-11-10) and why a path can't be used.
 
-- **`config/plan-senders.js`** (`plan-handover.md`, section 3) gives `PLAN_SENDERS`, the apps whose
-  plans the page accepts, and `PLAN_WAIT_MS`, how long it waits for one (section 5); the page doesn't
+- **`config/plan-senders.js`** (`plan-handover.md`, section 3) gives `PLAN_SENDERS`, the apps
+  the page knows by name, and `PLAN_WAIT_MS`, how long it waits for one (section 5); the page doesn't
   check it (the plan handover module's tests do).
 
 The page also uses the transfer designer's configuration (`config/pipetting-modes.js`,
@@ -3672,8 +3680,8 @@ group's tip type and probes from its heading), with what's expected. It checks:
 of its own: the built Transfer Designer, and a small stand-in for the sending app, whose button does
 what `plan-handover.md`, section 2, "For the app that sends", shows, with only the Transfer Designer's
 address and origin changed. The browser must see the stand-in
-at a listed origin, so the walk answers requests to the first of `PLAN_SENDERS` with the stand-in
-(Playwright's `context.route`), rather than needing that port free; the unlisted stand-in is at the
+at a known origin, so the walk answers requests to the first of `PLAN_SENDERS` with the stand-in
+(Playwright's `context.route`), rather than needing that port free; the unknown stand-in is at the
 port it's served from. Each check starts in a fresh browser context and presses the real button. It
 checks:
 - into an empty designer: opened without asking, its message, its experiment name and stages shown,
@@ -3686,8 +3694,14 @@ checks:
 - while waiting (a stand-in that sends nothing): the dialog, a typed digit and Ctrl+Z doing nothing
   behind it, `Stop waiting` and Escape each giving the no-plan message, and, once, the message after
   `PLAN_WAIT_MS`; a plan sent after that is ignored;
-- a stand-in at an unlisted origin: gets no ready message, and a plan it sends anyway is ignored;
-- a good plan from another window than the opener, at the listed origin (an iframe in the stand-in,
+- a stand-in at an unknown origin, into an empty designer: the question, with its address as the browser
+  gives it even when the message claims another `sender`; `Cancel` leaves the plan empty; `Open` opens it;
+  over another plan and over an unreadable browser copy: those questions with the unknown sender's
+  paragraph; over the same plan: no question;
+- a stand-in with no address (a page in a sandboxed iframe, whose opened tab isn't sandboxed): the
+  question says `a page with no address`;
+- from a known origin, no question has the unknown sender's paragraph;
+- a good plan from another window than the opener, at the known origin (an iframe in the stand-in,
   whose own script posts to the tab the stand-in opened): ignored, and the opener's plan accepted after it;
 - over a browser copy that can't be read (put in storage before the page opens): its question; `Cancel`,
   and no plan arriving, leave the stored text as it was, with the unreadable copy's message on a line
@@ -3696,9 +3710,6 @@ checks:
 - opened with the mark and no opener: the no-plan message at once, no dialog, the mark gone;
 - opened by the stand-in without the mark: no ready message, and a plan sent is ignored;
 - the page throws no error.
-
-The browser's console may show its own notes about a message addressed to another origin; those aren't
-errors of the page's.
 
 ## 17. The tutorial's hooks
 (ADR 0022; `src/tools/tutorial/tutorial-page.md`.) The tutorial file is this page, built with the
