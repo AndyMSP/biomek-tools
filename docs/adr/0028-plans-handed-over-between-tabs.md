@@ -29,7 +29,7 @@ file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md
 - **An app may be at any address** (Andy, 2026-12-31: "I'd like it to work from anywhere"), but only the
   page that opened the tab is listened to. Known apps (`config/plan-senders.js`; Passager at
   `http://localhost:3000`) are called by name, and any other by the address the browser says the plan
-  came from, so the page always shows where a plan came from. Two safeguards were specified first and
+  came from, so the message on opening a plan shows where it came from. Two safeguards were specified first and
   dropped (Andy, 2026-12-31): accepting only listed addresses, since each new one would need a merge, and
   a question before opening a plan from an unknown one, since the risk is too small for it (below).
 - **The app must address the plan to the Transfer Designer's website only**, so if another page is
@@ -45,6 +45,7 @@ file's text (ADR 0010), which is checked as an opened file is. `plan-handover.md
   expected to: its guide says `window.open` fails for most viewers. There, the plan file and Open remain.
 - Any website can open the Transfer Designer and offer it a plan. It can't read
   anything, the plan is checked like any file, and one already open isn't replaced without asking. What's left
-  is a user taking such a plan for their own, which the address in the message guards against.
+  is a user taking such a plan for their own, which the address in the message guards against (not perfectly: the plan's
+  name before it is the sender's own text).
 - The messages are now a contract with another app: changing them means changing both.
 - Changes made in the Transfer Designer don't go back to the app.

@@ -632,7 +632,8 @@ Last updated: 2026-12-31
   REPL topic), the page, and a browser walk-through, `tests/browser/receive.walk.js`; the specifications
   and the build each reviewed by a separate agent. In Chrome, the example in `plan-handover.md`, run at
   `http://localhost:3000`, opened a plan in the page at the website's address (answered with the built
-  file, not the live site), and the browser's history held no plan. Still to check by Andy: the box's
+  file, not the live site), and the browser's history held no plan; run from two other addresses, it opened
+  too. Still to check by Andy: the box's
   wording, then the real thing with Passager.
 - **Working towards v0.2.0**, the transfer designer's first lab use, for Exp36: see below.
 

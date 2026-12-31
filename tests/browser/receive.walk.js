@@ -462,7 +462,7 @@ async function checkWaitingDialog({ context, designer }) {
     const tab = await pressAndGetTab(standIn, "#open-only");
     await checkWaiting(tab);
     await shoot(tab, "waiting");
-    // One ready message arrives: those addressed to other origins aren't delivered.
+    // One ready message arrives, addressed to any origin.
     await standIn.waitForFunction(() => received.length > 0);
     checkSame(await standIn.evaluate(() => received), [readyMessage()], "What the stand-in received");
     const before = await message(tab);

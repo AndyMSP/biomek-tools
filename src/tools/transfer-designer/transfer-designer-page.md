@@ -676,8 +676,8 @@ browser copy brought back and drawn.
      from <sender> wasn't opened.` (note).
 
    **Who sent it always shows** (Andy, 2026-12-31): `<sender>`, in every message and question above, is a
-   known app's name, or for any other app the address the browser gives, e.g. `Opened Passage 12 from
-   https://passager.example.org.` An app the page doesn't know gets no question of its own.
+   known app's name, or for any other app the address the browser gives (or `a page with no
+   address`; `plan-handover.md`, section 3), e.g. `Opened Passage 12 from https://passager.example.org.` An app the page doesn't know gets no question of its own.
 
    **Opening it** replaces the plan shown exactly as Open does: one undoable edit, its last stage open,
    the labware it uses out, its first component picked, the browser copy stored. Message `Opened
