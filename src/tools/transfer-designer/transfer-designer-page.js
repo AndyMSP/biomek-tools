@@ -639,6 +639,7 @@ const elements = {
   receiveHeading: byId("receive-heading"),
   receiveText: byId("receive-text"),
   receiveKeepText: byId("receive-keep-text"),
+  receiveSenderText: byId("receive-sender-text"),
   receiveStop: byId("receive-stop"),
   receiveCancel: byId("receive-cancel"),
   receiveReplace: byId("receive-replace"),
@@ -1794,16 +1795,14 @@ function startingWarnings() {
 }
 
 // Opens the waiting dialog, starts listening, then tells `opener`, the window that opened this tab,
-// that the page is ready: once for each listed sender, as the browser delivers a message only to a
-// page at the origin it's addressed to.
+// that the page is ready. The message is addressed to any origin, since the app may be anywhere and
+// the message says nothing private.
 function waitForPlan(opener) {
   elements.receiveDialog.showModal();
   elements.receiveStop.focus();
   planWait = { opener, timer: window.setTimeout(stopWithNoPlan, PLAN_WAIT_MS) };
   window.addEventListener("message", receiveMessage);
-  for (const { origin } of PLAN_SENDERS) {
-    opener.postMessage(readyMessage(), origin);
-  }
+  opener.postMessage(readyMessage(), "*");
 }
 
 // Ends the waiting, if the page is waiting, and takes the mark out of the address, so a reload brings
@@ -1849,9 +1848,10 @@ function receiveMessage(event) {
   }
 }
 
-// Opens a received plan, { sender, name, text } (readPlanMessage), or asks first if that would
-// replace something, or says why it isn't opened.
-function takeReceivedPlan({ sender, name, text }) {
+// Opens a received plan, { sender, isKnown, name, text } (readPlanMessage), or asks first if that would
+// replace something or the sender isn't known, or says why it isn't opened.
+function takeReceivedPlan(received) {
+  const { sender, isKnown, name, text } = received;
   const label = `${name} from ${sender}`;
   let plan;
   try {
@@ -1862,13 +1862,15 @@ function takeReceivedPlan({ sender, name, text }) {
   }
   // First, since the page shows an empty plan while the unreadable copy is still stored.
   if (unreadableCopyReason !== null) {
-    askAboutUnreadableCopy(plan, label);
+    askAboutUnreadableCopy(plan, label, received);
   } else if (isPlanShown(plan)) {
     closeReceiveDialog(`${label} is the plan already here.`, "note");
-  } else if (isPlanShown(emptyPlan().plan)) {
-    openReceivedPlan(plan, label);
+  } else if (!isPlanShown(emptyPlan().plan)) {
+    askToReplaceShownPlan(plan, label, received);
+  } else if (!isKnown) {
+    askAboutUnknownSender(plan, label, received);
   } else {
-    askToReplaceShownPlan(plan, label, name);
+    openReceivedPlan(plan, label);
   }
 }
 
@@ -1878,19 +1880,32 @@ function isPlanShown(plan) {
 }
 
 // Asks before a received plan overwrites a browser copy that couldn't be read, which Undo couldn't
-// bring back.
-function askAboutUnreadableCopy(plan, label) {
+// bring back. `received` is readPlanMessage's answer, here and in the questions below.
+function askAboutUnreadableCopy(plan, label, received) {
   planOffered = { plan, label, keptMessage: `${label} wasn't opened.` };
   showReceiveQuestion({
     heading: "Replace the plan kept in this browser?",
     text:
       `This browser keeps a plan that couldn't be brought back. (${unreadableCopyReason}) ` +
       `Opening ${label} replaces it for good.`,
+    received,
   });
 }
 
-// Asks before a received plan, called `name` by its sender, replaces the plan shown.
-function askToReplaceShownPlan(plan, label, name) {
+// Asks before a plan from a sender that isn't known opens in an empty page, so no website can slip a
+// plan in unnoticed.
+function askAboutUnknownSender(plan, label, received) {
+  planOffered = { plan, label, keptMessage: `${label} wasn't opened.` };
+  showReceiveQuestion({
+    heading: "Open this plan?",
+    text: `${received.name} was sent from an address this page doesn't know.`,
+    received,
+    mainButton: "Open",
+  });
+}
+
+// Asks before a received plan replaces the plan shown.
+function askToReplaceShownPlan(plan, label, received) {
   planOffered = { plan, label, keptMessage: `Kept the plan you had. ${label} wasn't opened.` };
   // A plan not named yet has "" for its experiment name.
   const shownName = currentPlan().experimentName || "with no experiment name";
@@ -1899,17 +1914,28 @@ function askToReplaceShownPlan(plan, label, name) {
     text: `This browser has a plan open, ${shownName}. Opening ${label} replaces it.`,
     keepText:
       "Undo brings it back until this tab is closed or reloaded. " +
-      `To keep it for good, press Cancel, Save it, then send ${name} again.`,
+      `To keep it for good, press Cancel, Save it, then send ${received.name} again.`,
+    received,
   });
 }
 
-// Turns the waiting dialog into a question with Cancel, focused, and Replace. `keepText`, if given, is
-// a second paragraph.
-function showReceiveQuestion({ heading, text, keepText = "" }) {
+// Turns the waiting dialog into a question with Cancel, focused, and the main button, called
+// `mainButton`. `keepText`, if given, is a second paragraph; when the sender in `received` isn't known,
+// a last one says where the plan came from.
+function showReceiveQuestion({ heading, text, keepText = "", received, mainButton = "Replace" }) {
   elements.receiveHeading.textContent = heading;
   elements.receiveText.textContent = text;
   elements.receiveKeepText.textContent = keepText;
   elements.receiveKeepText.hidden = keepText === "";
+  if (!received.isKnown) {
+    elements.receiveSenderText.replaceChildren(
+      "It came from ",
+      createElement("strong", received.sender),
+      ". Open it only if you just sent it from there.",
+    );
+    elements.receiveSenderText.hidden = false;
+  }
+  elements.receiveReplace.textContent = mainButton;
   elements.receiveStop.hidden = true;
   elements.receiveCancel.hidden = false;
   elements.receiveReplace.hidden = false;
@@ -1923,7 +1949,7 @@ function keepShownPlan() {
   closeReceiveDialog(keptMessage, "note");
 }
 
-// The question's Replace: opens the plan it asked about.
+// The question's Replace, or Open: opens the plan it asked about.
 function replaceWithOfferedPlan() {
   const { plan, label } = planOffered;
   planOffered = null;

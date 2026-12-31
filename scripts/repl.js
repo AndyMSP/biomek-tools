@@ -1175,7 +1175,7 @@ const TOPICS = {
       "handedOver",
       'readPlanMessage(handedOver, "http://localhost:3000", PLAN_SENDERS)',
       'planFromText(readPlanMessage(handedOver, "http://localhost:3000", PLAN_SENDERS).text).components',
-      'readPlanMessage(handedOver, "http://localhost:4000", PLAN_SENDERS)',
+      'readPlanMessage(handedOver, "https://passager.example.org", PLAN_SENDERS)',
       'planMessage(" Passage 12", "a plan\'s text")',
     ],
   },

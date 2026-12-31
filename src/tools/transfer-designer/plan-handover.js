@@ -1,5 +1,5 @@
 // plan-handover.js — how another app hands a plan to the Transfer Designer tab it opened (ADR 0028):
-// the mark in the address, the two messages, and which messages count.
+// the mark in the address, the two messages, which messages count, and who sent one.
 //
 // The app opens the Transfer Designer with RECEIVE_PLAN_MARK at the end of its address; the Transfer
 // Designer sends readyMessage() to the page that opened it; the app answers with planMessage(…),
@@ -33,21 +33,31 @@ export function planMessage(name, text) {
   return { type: PLAN_TYPE, name, text };
 }
 
-// What a plan message holds: { sender, name, text }, `sender` being the name of the sender in
-// `senders` (PLAN_SENDERS' form) whose origin is `origin`, where the browser says the message came
-// from. Returns null if no sender has exactly that origin or `data` isn't a plan message, since
-// browser extensions and developer tools send messages of their own. Throws if a listed sender's
+// What a plan message holds: { sender, isKnown, name, text }. `origin` is where the browser says the
+// message came from, and `senders` the known senders (PLAN_SENDERS' form): `isKnown` is true if one of
+// them has exactly that origin, and `sender` is then its name, otherwise the origin (unknownSenderName).
+// Only the browser's word is used for who sent it, never the message's. Returns null if `data` isn't a
+// plan message, since browser extensions and developer tools send messages of their own. Throws if a
 // plan message has a bad name or text, e.g.
 //   readPlanMessage(planMessage("Passage 12", text), "http://localhost:3000", PLAN_SENDERS)
-//     → { sender: "Passager", name: "Passage 12", text }
+//     → { sender: "Passager", isKnown: true, name: "Passage 12", text }
 export function readPlanMessage(data, origin, senders) {
-  const sender = senders.find((candidate) => candidate.origin === origin);
-  if (sender === undefined || !isObject(data) || data.type !== PLAN_TYPE) {
+  if (!isObject(data) || data.type !== PLAN_TYPE) {
     return null;
   }
   const { name, text } = data;
   checkNameAndText(name, text);
-  return { sender: sender.name, name, text };
+  const known = senders.find((candidate) => candidate.origin === origin);
+  if (known === undefined) {
+    return { sender: unknownSenderName(origin), isKnown: false, name, text };
+  }
+  return { sender: known.name, isKnown: true, name, text };
+}
+
+// What a sender that isn't known is called: its origin, e.g. "https://passager.example.org", or words
+// for the origin "null", which browsers give for a page opened from a file and some embedded pages.
+function unknownSenderName(origin) {
+  return origin === "null" ? "a page with no address" : origin;
 }
 
 // Throws on the first problem with a plan message's contents: `name` isn't a name (checkName), then

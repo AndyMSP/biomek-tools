@@ -5,9 +5,9 @@
 // With Playwright, against the built Transfer Designer in dist/ (built first if there's none), in
 // Chrome if it's installed, otherwise Playwright's own Chromium. It serves two pages itself, each from
 // a port of its own: the Transfer Designer, and a small stand-in for the sending app, whose button does
-// what plan-handover.md, section 2, "For the app that sends", shows. Requests to the first listed
+// what plan-handover.md, section 2, "For the app that sends", shows. Requests to the first known
 // sender's origin are answered with the stand-in, so the browser sees it there without that port being
-// free; the unlisted stand-in is at the port it's served from. Each check starts in a fresh browser
+// free; the unknown stand-in is at the port it's served from. Each check starts in a fresh browser
 // context, so with no browser copy, and presses the stand-in's real button. It fails if either page
 // throws an error.
 //
@@ -59,7 +59,7 @@ const TRASH_KEY = "biomek-tools transfer designer: trash";
 // tabs arrives in a few.
 const NOTHING_HAPPENS_MS = 400;
 
-// The listed sender the walk stands in for.
+// The known sender the walk stands in for.
 const SENDER = PLAN_SENDERS[0];
 
 // What the walk's plans say saved them.
@@ -70,6 +70,9 @@ const SAVED_BY = "receive walk";
 const FIRST = handedPlan("Passage 12", deleteTestPlan());
 const SECOND = handedPlan("Passage 13", setExperimentName(mixingBoxTestPlan(), "Exp99"));
 const UNNAMED = handedPlan("Passage 14", setExperimentName(deleteTestPlan(), ""));
+
+// A stored browser copy that can't be read.
+const UNREADABLE = "{ not a plan";
 
 // The page's messages and texts (section 5, "Receiving a plan").
 const NO_PLAN_MESSAGE =
@@ -84,9 +87,10 @@ function handedPlan(name, plan) {
   return { name, plan: opened, text: planToText(opened, SAVED_BY) };
 }
 
-// A plan as the page's messages name it, e.g. "Passage 12 from Passager".
-function labelOf({ name }) {
-  return `${name} from ${SENDER.name}`;
+// A plan as the page's messages name it, e.g. "Passage 12 from Passager"; `sender` is what the page
+// calls whoever sent it.
+function labelOf({ name }, sender = SENDER.name) {
+  return `${name} from ${sender}`;
 }
 
 // --- Checks ---
@@ -170,6 +174,16 @@ const FRAME_HTML = `<!doctype html>
   </body>
 </html>`;
 
+// A page holding the stand-in in a sandboxed iframe, so the browser gives it no address of its own; the
+// tab it opens isn't sandboxed.
+const SANDBOX_HTML = `<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Sandbox</title><link rel="icon" href="data:," /></head>
+  <body>
+    <iframe name="app" src="/" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+  </body>
+</html>`;
+
 // Starts a server on a free port of this computer that answers each path with `htmlFor(path)`, and
 // resolves to { origin, close }.
 async function serve(htmlFor) {
@@ -203,16 +217,17 @@ async function launchBrowser() {
 
 // --- Using the pages ---
 
-// The stand-in, opened in `context` at `origin`: the listed sender's unless another is given.
+// The stand-in, opened in `context` at `origin`: the known sender's unless another is given. It's
+// given as the page's main frame, so a stand-in inside an iframe can be used in the same way.
 async function openStandIn({ context, origin = SENDER.origin }) {
   const page = await context.newPage();
   await page.goto(`${origin}/`);
-  return page;
+  return page.mainFrame();
 }
 
 // Presses the stand-in's button `selector` and gives the tab it opens, once the designer has started.
 async function pressAndGetTab(standIn, selector) {
-  const [tab] = await Promise.all([standIn.waitForEvent("popup"), standIn.click(selector)]);
+  const [tab] = await Promise.all([standIn.page().waitForEvent("popup"), standIn.click(selector)]);
   await tab.waitForLoadState("load");
   // The page's version is filled in as the page starts.
   await tab.waitForFunction(() => document.getElementById("page-version").textContent !== "");
@@ -282,22 +297,53 @@ async function checkWaiting(tab) {
   check(new URL(tab.url()).hash === RECEIVE_PLAN_MARK, "The mark isn't in the address while waiting.");
 }
 
-// Waits for the question to show, then checks its heading, paragraphs, buttons and focus.
-async function checkQuestion(tab, heading, paragraphs) {
+// Waits for the question to show, then checks its heading, paragraphs, buttons and focus. `sender` is
+// what the page calls the sender: for any but the known one, a last paragraph names it, in bold.
+async function checkQuestion(tab, { heading, paragraphs, sender, mainButton = "Replace" }) {
   await tab.waitForSelector("#receive-replace", { state: "visible" });
+  const isKnown = sender === SENDER.name;
+  const senderParagraph = `It came from ${sender}. Open it only if you just sent it from there.`;
   checkSame(
     await dialog(tab),
-    { heading, paragraphs, buttons: ["Cancel", "Replace"], focused: "Cancel" },
+    {
+      heading,
+      paragraphs: isKnown ? paragraphs : [...paragraphs, senderParagraph],
+      buttons: ["Cancel", mainButton],
+      focused: "Cancel",
+    },
     "The question",
   );
+  checkSame(await tab.locator("#receive-dialog strong").allTextContents(), isKnown ? [] : [sender], "The words in bold");
 }
 
 // Checks the question asked before `sent` replaces a plan whose experiment is shown as `shownName`.
-async function checkReplaceQuestion(tab, shownName, sent) {
-  await checkQuestion(tab, "Replace the plan you have open?", [
-    `This browser has a plan open, ${shownName}. Opening ${labelOf(sent)} replaces it.`,
-    `Undo brings it back until this tab is closed or reloaded. To keep it for good, press Cancel, Save it, then send ${sent.name} again.`,
-  ]);
+async function checkReplaceQuestion(tab, shownName, sent, sender = SENDER.name) {
+  await checkQuestion(tab, {
+    heading: "Replace the plan you have open?",
+    paragraphs: [
+      `This browser has a plan open, ${shownName}. Opening ${labelOf(sent, sender)} replaces it.`,
+      `Undo brings it back until this tab is closed or reloaded. To keep it for good, press Cancel, Save it, then send ${sent.name} again.`,
+    ],
+    sender,
+  });
+}
+
+// Checks the question asked before `sent`, from an unknown `sender`, opens in an empty designer.
+async function checkOpenQuestion(tab, sent, sender) {
+  await checkQuestion(tab, {
+    heading: "Open this plan?",
+    paragraphs: [`${sent.name} was sent from an address this page doesn't know.`],
+    sender,
+    mainButton: "Open",
+  });
+}
+
+// Puts `text` in the designer's local storage under `key`, before a check opens the designer.
+async function storeBeforehand({ context, designer }, key, text) {
+  const page = await context.newPage();
+  await page.goto(designer.address);
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [key, text]);
+  await page.close();
 }
 
 // The stored browser copy's text, or null.
@@ -504,19 +550,71 @@ async function checkIgnored(tab, text) {
   checkSame(await storedText(tab), null, "The browser copy after a plan that should be ignored");
 }
 
-// A stand-in at an unlisted origin gets no ready message, and a plan it sends anyway is ignored.
-async function checkUnlisted({ context, unlistedOrigin }) {
-  const standIn = await openStandIn({ context, origin: unlistedOrigin });
-  const tab = await pressAndGetTab(standIn, "#open-only");
-  await checkWaiting(tab);
-  await postToTab(standIn, planMessage(FIRST.name, FIRST.text));
-  await tab.waitForTimeout(NOTHING_HAPPENS_MS);
-  await checkWaiting(tab);
-  checkSame(await standIn.evaluate(() => received), [], "What the unlisted stand-in received");
-  checkSame(await storedText(tab), null, "The browser copy");
+// From an unknown origin into an empty designer: the page asks, giving the address the browser gives,
+// whatever the message claims. Cancel leaves the plan empty; Open opens it.
+async function checkUnknownIntoEmpty({ context, designer, unknownOrigin }) {
+  const standIn = await openStandIn({ context, origin: unknownOrigin });
+  const cancelled = await pressAndGetTab(standIn, "#open-only");
+  await standIn.waitForFunction(() => received.length > 0);
+  checkSame(await standIn.evaluate(() => received), [readyMessage()], "What the unknown stand-in received");
+  await postToTab(standIn, { ...planMessage(FIRST.name, FIRST.text), sender: SENDER.name, isKnown: true });
+  await checkOpenQuestion(cancelled, FIRST, unknownOrigin);
+  await shoot(cancelled, "unknown");
+  checkMarkGone(cancelled, designer);
+  await cancelled.click("#receive-cancel");
+  await checkMessage(cancelled, `${labelOf(FIRST, unknownOrigin)} wasn't opened.`, "note");
+  await checkNothingToUndo(cancelled);
+  checkSame(await storedText(cancelled), null, "The browser copy after Cancel");
+
+  const opened = await handOver(standIn, FIRST);
+  await checkOpenQuestion(opened, FIRST, unknownOrigin);
+  await opened.click("#receive-replace");
+  await checkMessage(opened, `Opened ${labelOf(FIRST, unknownOrigin)}.`, "ok");
+  await checkHolds(opened, FIRST.plan);
 }
 
-// A good plan from another window than the opener, at the listed origin, is ignored, and the
+// From an unknown origin over the same plan: no question. Over another: the question, saying where the
+// plan came from.
+async function checkUnknownOverPlan({ context, unknownOrigin }) {
+  await checkMessage(await handOver(await openStandIn({ context }), FIRST), `Opened ${labelOf(FIRST)}.`, "ok");
+  const standIn = await openStandIn({ context, origin: unknownOrigin });
+  const same = await handOver(standIn, FIRST);
+  await checkMessage(same, `${labelOf(FIRST, unknownOrigin)} is the plan already here.`, "note");
+  await checkNothingToUndo(same);
+
+  const other = await handOver(standIn, SECOND);
+  await checkReplaceQuestion(other, FIRST.plan.experimentName, SECOND, unknownOrigin);
+  await other.click("#receive-replace");
+  await checkMessage(other, `Opened ${labelOf(SECOND, unknownOrigin)}. Undo brings back the plan you had before.`, "ok");
+  await checkHolds(other, SECOND.plan);
+}
+
+// From an unknown origin over a browser copy that can't be read: that question, saying where the plan
+// came from.
+async function checkUnknownOverUnreadable({ context, designer, unknownOrigin }) {
+  await storeBeforehand({ context, designer }, PLAN_KEY, UNREADABLE);
+  const tab = await handOver(await openStandIn({ context, origin: unknownOrigin }), FIRST);
+  await checkUnreadableQuestion(tab, messageOf(() => planFromText(UNREADABLE)), FIRST, unknownOrigin);
+  await tab.click("#receive-cancel");
+  await checkMessage(tab, `${labelOf(FIRST, unknownOrigin)} wasn't opened.`, "note");
+  checkSame(await storedText(tab), UNREADABLE, "The stored copy after Cancel");
+}
+
+// From a page with no address (the stand-in in a sandboxed iframe): the question says so.
+async function checkNoAddress({ context, unknownOrigin }) {
+  const page = await context.newPage();
+  await page.goto(`${unknownOrigin}/sandbox`);
+  const standIn = page.frame({ name: "app" });
+  await standIn.waitForSelector("#send");
+  checkSame(await standIn.evaluate(() => window.origin), "null", "The sandboxed stand-in's origin");
+  const tab = await handOver(standIn, FIRST);
+  await checkOpenQuestion(tab, FIRST, "a page with no address");
+  await tab.click("#receive-replace");
+  await checkMessage(tab, `Opened ${labelOf(FIRST, "a page with no address")}.`, "ok");
+  await checkHolds(tab, FIRST.plan);
+}
+
+// A good plan from another window than the opener, at the known origin, is ignored, and the
 // opener's is accepted after it.
 async function checkOtherWindow({ context }) {
   const standIn = await openStandIn({ context });
@@ -543,20 +641,16 @@ async function checkOtherWindow({ context }) {
 // Over a browser copy that can't be read: Cancel and no plan leave it as it was; Replace opens the
 // plan.
 async function checkUnreadableCopy({ context, designer }) {
-  const unreadable = "{ not a plan";
-  const reason = messageOf(() => planFromText(unreadable));
+  const reason = messageOf(() => planFromText(UNREADABLE));
   const warning = `The plan kept in this browser couldn't be brought back, so here's an empty plan instead. (${reason})`;
-  const first = await context.newPage();
-  await first.goto(designer.address);
-  await first.evaluate(([key, text]) => localStorage.setItem(key, text), [PLAN_KEY, unreadable]);
-  await first.close();
+  await storeBeforehand({ context, designer }, PLAN_KEY, UNREADABLE);
   const standIn = await openStandIn({ context });
 
   const stopped = await pressAndGetTab(standIn, "#open-only");
   await stopped.click("#receive-stop");
   await checkMessage(stopped, NO_PLAN_MESSAGE, "error");
   checkSame(await messageLines(stopped), [warning], "The lines after the no-plan message");
-  checkSame(await storedText(stopped), unreadable, "The stored copy after no plan arrived");
+  checkSame(await storedText(stopped), UNREADABLE, "The stored copy after no plan arrived");
 
   // An empty plan too: this question comes before the comparisons of plans.
   const empty = handedPlan("Empty", emptyPlan().plan);
@@ -567,7 +661,7 @@ async function checkUnreadableCopy({ context, designer }) {
     await cancelled.click("#receive-cancel");
     await checkMessage(cancelled, `${labelOf(sent)} wasn't opened.`, "note");
     checkSame(await messageLines(cancelled), [warning], "The lines after Cancel's message");
-    checkSame(await storedText(cancelled), unreadable, "The stored copy after Cancel");
+    checkSame(await storedText(cancelled), UNREADABLE, "The stored copy after Cancel");
   }
 
   const replaced = await handOver(standIn, FIRST);
@@ -580,11 +674,8 @@ async function checkUnreadableCopy({ context, designer }) {
 
 // Over a stored trash of a newer version: its note is still shown, on a line after the message.
 async function checkNewerTrash({ context, designer }) {
-  const first = await context.newPage();
-  await first.goto(designer.address);
   const newer = JSON.stringify({ ...JSON.parse(trashToText(emptyTrash())), version: 999 });
-  await first.evaluate(([key, text]) => localStorage.setItem(key, text), [TRASH_KEY, newer]);
-  await first.close();
+  await storeBeforehand({ context, designer }, TRASH_KEY, newer);
   const tab = await handOver(await openStandIn({ context }), FIRST);
   await checkMessage(tab, `Opened ${labelOf(FIRST)}.`, "ok");
   const lines = await messageLines(tab);
@@ -592,10 +683,14 @@ async function checkNewerTrash({ context, designer }) {
 }
 
 // Checks the question asked before `sent` overwrites a browser copy unreadable for `reason`.
-async function checkUnreadableQuestion(tab, reason, sent) {
-  await checkQuestion(tab, "Replace the plan kept in this browser?", [
-    `This browser keeps a plan that couldn't be brought back. (${reason}) Opening ${labelOf(sent)} replaces it for good.`,
-  ]);
+async function checkUnreadableQuestion(tab, reason, sent, sender = SENDER.name) {
+  await checkQuestion(tab, {
+    heading: "Replace the plan kept in this browser?",
+    paragraphs: [
+      `This browser keeps a plan that couldn't be brought back. (${reason}) Opening ${labelOf(sent, sender)} replaces it for good.`,
+    ],
+    sender,
+  });
 }
 
 // Opened with the mark and no opener: the message at once, no dialog, the mark gone.
@@ -624,7 +719,7 @@ async function checkTutorial({ context, tutorialAddress }) {
   const standIn = await openStandIn({ context });
   const address = `${tutorialAddress}${RECEIVE_PLAN_MARK}`;
   const [tab] = await Promise.all([
-    standIn.waitForEvent("popup"),
+    standIn.page().waitForEvent("popup"),
     standIn.evaluate((url) => {
       openedTab = window.open(url, "_blank");
     }, address),
@@ -650,7 +745,10 @@ const CHECKS = [
   ["waiting, Stop waiting and Escape", checkWaitingDialog],
   ["a reload while waiting, and a second plan", checkReloadAndSecondPlan],
   ["no plan in time", checkTimeOut],
-  ["an unlisted app", checkUnlisted],
+  ["an unknown app, into an empty designer", checkUnknownIntoEmpty],
+  ["an unknown app, over a plan", checkUnknownOverPlan],
+  ["an unknown app, over a browser copy that can't be read", checkUnknownOverUnreadable],
+  ["a page with no address", checkNoAddress],
   ["another window than the opener", checkOtherWindow],
   ["a browser copy that can't be read", checkUnreadableCopy],
   ["a stored trash of a newer version", checkNewerTrash],
@@ -659,7 +757,7 @@ const CHECKS = [
   ["the tutorial", checkTutorial],
 ];
 
-// Runs one check in a fresh context where the listed origin is answered with the stand-in; throws if
+// Runs one check in a fresh context where the known origin is answered with the stand-in; throws if
 // the check fails or a page throws an error.
 async function runCheck(browser, run, pages) {
   const context = await browser.newContext({ viewport: SIZE });
@@ -685,12 +783,13 @@ async function main() {
   const designerServer = await serve((path) => (path === "/tutorial" ? tutorialHtml : designerHtml));
   // A path and a query, to see that taking the mark out leaves both.
   const designer = { address: `${designerServer.origin}/designer?from=walk` };
-  const standInFor = (path) => (path === "/frame" ? FRAME_HTML : standInHtml(designer.address));
+  const otherPages = { "/frame": FRAME_HTML, "/sandbox": SANDBOX_HTML };
+  const standInFor = (path) => otherPages[path] ?? standInHtml(designer.address);
   const standInServer = await serve(standInFor);
   const pages = {
     designer,
     tutorialAddress: `${designerServer.origin}/tutorial`,
-    unlistedOrigin: standInServer.origin,
+    unknownOrigin: standInServer.origin,
     standInFor,
   };
   const browser = await launchBrowser();

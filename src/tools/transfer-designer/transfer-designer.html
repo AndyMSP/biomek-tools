@@ -165,12 +165,13 @@
       <div id="stock-dialog" class="wizard" role="dialog" aria-modal="true" aria-labelledby="stock-dialog-title"></div>
     </div>
     <!-- The dialog for receiving a plan from another app (section 5, "Receiving a plan"): first the
-         waiting, then, if the page has a plan, the question. transfer-designer-page.js opens it, and
+         waiting, then, if the page has a plan or doesn't know the sender, the question. transfer-designer-page.js opens it, and
          fills in the question. -->
-    <dialog id="receive-dialog" class="receive-dialog" aria-labelledby="receive-heading" aria-describedby="receive-text">
+    <dialog id="receive-dialog" class="receive-dialog" aria-labelledby="receive-heading" aria-describedby="receive-text receive-keep-text receive-sender-text">
       <h3 id="receive-heading">Waiting for the plan…</h3>
       <p id="receive-text">The page that opened this tab is sending it.</p>
       <p id="receive-keep-text" hidden></p>
+      <p id="receive-sender-text" hidden></p>
       <div class="confirm-buttons">
         <button id="receive-stop" class="action" type="button">Stop waiting</button>
         <button id="receive-cancel" class="action" type="button" hidden>Cancel</button>
