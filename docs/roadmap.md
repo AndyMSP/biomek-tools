@@ -1597,6 +1597,9 @@ added on 2026-10-28 (Andy).
     mixing box. It also makes the page keep to its own rule ("no rules of its own about plans") and
     puts the step under unit tests. The change is made here, not by Passager (Andy, 2026-12-31).
     It changes no Biomek file, record or plan file.
+38. **The website shows the latest tool** (Andy, 2026-12-31): GitHub Pages shows the Transfer Designer
+    from the latest `main`, published by each merge and never from another branch, with the tutorial at
+    `/tutorial/` (ADR 0027). It changes no page and no Biomek file.
 
 **Order of the remaining work** (Andy, 2026-10-28). Whatever changes the files comes before the
 final Biomek runs, so they test the files as they will be:
